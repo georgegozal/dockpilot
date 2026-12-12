@@ -231,11 +231,10 @@ def cmd_images(args) -> None:
 
 
 def cmd_pull(args) -> None:
+    print(f"Pulling {full_reference(args.image)} …", flush=True)
     with _docker_session() as docker:
-        reference = full_reference(args.image)
-        print(f"Pulling {reference} …", flush=True)
-        docker.pull_image(reference)
-    print(f"✓  Pulled {reference}.")
+        pulled = docker.pull_image(args.image)
+    print(f"✓  Pulled {pulled}.")
 
 
 def cmd_rmi(args) -> None:

@@ -147,6 +147,9 @@ class Docker:
     def prune_images(self) -> PruneResult:
         """Remove every dangling (untagged, unused) image. ``deleted`` holds
         the images' IDs, not the IDs of the layers Docker also reports."""
+        # Docker's report mixes image IDs with the IDs of their layers, so
+        # keep only IDs that were images before the prune. Not the shared
+        # _prune_result: no other kind reports anything but its own IDs.
         image_ids = {i["Id"] for i in self._raw.images(all=False)}
         raw = self._raw.prune_images()
         deleted = [e["Deleted"] for e in raw.get("ImagesDeleted") or ()
