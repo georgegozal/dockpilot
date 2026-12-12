@@ -2,6 +2,7 @@
 Docker HTTP server: Docker API JSON in and out, and only the module's three
 error kinds out."""
 
+import json
 import socket
 
 import pytest
@@ -109,3 +110,73 @@ def test_inspect_returns_dockers_details(server, adapter):
     server.answer("GET", f"/containers/{CID}/json", 200, details)
 
     assert adapter.inspect_container(CID) == details
+
+
+def test_lists_images_with_the_all_flag(server, adapter):
+    server.answer("GET", "/images/json", 200, [{"Id": "sha256:ab", "RepoTags": ["a:1"]}])
+
+    assert adapter.images(all=True) == [{"Id": "sha256:ab", "RepoTags": ["a:1"]}]
+    [(query, _)] = server.calls_to("GET", "/images/json")
+    assert "all=1" in query.split("&")
+
+
+def test_pull_returns_every_progress_event_including_a_late_error(server, adapter):
+    events = [{"status": "Pulling from library/redis", "id": "7"},
+              {"error": "manifest unknown", "errorDetail": {"message": "manifest unknown"}}]
+    server.answer("POST", "/images/create", 200,
+                  b"".join(json.dumps(e).encode() + b"\r\n" for e in events))
+
+    assert adapter.pull("ghcr.io/org/redis:7") == events
+    [(query, _)] = server.calls_to("POST", "/images/create")
+    assert set(query.split("&")) >= {"fromImage=ghcr.io%2Forg%2Fredis", "tag=7"}
+
+
+def test_an_unknown_repository_on_pull_raises_not_found(server, adapter):
+    server.answer("POST", "/images/create", 404,
+                  {"message": "pull access denied for nope, repository does not exist"})
+
+    with pytest.raises(NotFound, match="pull access denied"):
+        adapter.pull("nope:latest")
+
+
+def test_volumes_returns_dockers_listing(server, adapter):
+    listing = {"Volumes": [{"Name": "data", "Driver": "local"}], "Warnings": None}
+    server.answer("GET", "/volumes", 200, listing)
+
+    assert adapter.volumes() == listing
+
+
+def test_create_volume_sends_name_and_driver(server, adapter):
+    server.answer("POST", "/volumes/create", 201, {"Name": "cache", "Driver": "local"})
+
+    adapter.create_volume("cache", "local")
+
+    [(_, body)] = server.calls_to("POST", "/volumes/create")
+    assert (body["Name"], body["Driver"]) == ("cache", "local")
+
+
+def test_an_in_use_volume_raises_action_failed(server, adapter):
+    server.answer("DELETE", "/volumes/data", 409, {"message": "remove data: volume is in use"})
+
+    with pytest.raises(ActionFailed, match="volume is in use"):
+        adapter.remove_volume("data", force=False)
+
+
+def test_create_network_sends_name_and_driver(server, adapter):
+    server.answer("POST", "/networks/create", 201, {"Id": "abc", "Warning": ""})
+
+    adapter.create_network("backend", "bridge")
+
+    [(_, body)] = server.calls_to("POST", "/networks/create")
+    assert (body["Name"], body["Driver"]) == ("backend", "bridge")
+
+
+@pytest.mark.parametrize("prune, path, report", [
+    ("prune_images", "/images/prune", {"ImagesDeleted": [{"Deleted": "sha256:ab"}], "SpaceReclaimed": 9}),
+    ("prune_volumes", "/volumes/prune", {"VolumesDeleted": ["data"], "SpaceReclaimed": 9}),
+    ("prune_networks", "/networks/prune", {"NetworksDeleted": ["backend"]}),
+])
+def test_prunes_return_dockers_report(server, adapter, prune, path, report):
+    server.answer("POST", path, 200, report)
+
+    assert getattr(adapter, prune)() == report

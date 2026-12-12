@@ -20,8 +20,8 @@ class RawAdapter(Protocol):
     def containers(self, all: bool) -> list[dict]:
         """``GET /containers/json``."""
 
-    def images(self) -> list[dict]:
-        """``GET /images/json``."""
+    def images(self, all: bool) -> list[dict]:
+        """``GET /images/json?all=…``."""
 
     def inspect_container(self, container_id: str) -> dict:
         """``GET /containers/{id}/json``."""
@@ -50,6 +50,49 @@ class RawAdapter(Protocol):
     def prune_containers(self) -> dict:
         """``POST /containers/prune``."""
 
+    def remove_image(self, ref: str, force: bool) -> None:
+        """``DELETE /images/{ref}?force=…``."""
+
+    def inspect_image(self, ref: str) -> dict:
+        """``GET /images/{ref}/json``."""
+
+    def pull(self, reference: str) -> list[dict]:
+        """``POST /images/create?fromImage=…``: every progress event, decoded.
+        A failure partway arrives as an event with an ``error`` key."""
+
+    def prune_images(self) -> dict:
+        """``POST /images/prune`` (dangling images only)."""
+
+    def volumes(self) -> dict:
+        """``GET /volumes``: ``{"Volumes": [...], "Warnings": ...}``."""
+
+    def create_volume(self, name: str, driver: str) -> dict:
+        """``POST /volumes/create``."""
+
+    def remove_volume(self, name: str, force: bool) -> None:
+        """``DELETE /volumes/{name}?force=…``."""
+
+    def inspect_volume(self, name: str) -> dict:
+        """``GET /volumes/{name}``."""
+
+    def prune_volumes(self) -> dict:
+        """``POST /volumes/prune``."""
+
+    def networks(self) -> list[dict]:
+        """``GET /networks``."""
+
+    def create_network(self, name: str, driver: str) -> dict:
+        """``POST /networks/create``."""
+
+    def remove_network(self, ref: str) -> None:
+        """``DELETE /networks/{ref}``."""
+
+    def inspect_network(self, ref: str) -> dict:
+        """``GET /networks/{ref}``."""
+
+    def prune_networks(self) -> dict:
+        """``POST /networks/prune``."""
+
     def update(self, container_id: str, body: dict) -> None:
         """``POST /containers/{id}/update`` with an API body, e.g.
         ``{"RestartPolicy": {...}}`` or ``{"Memory": n, "MemorySwap": n}``."""
@@ -65,8 +108,8 @@ class SdkRawAdapter:
     def containers(self, all: bool) -> list[dict]:
         return self._call(lambda api: api.containers(all=all))
 
-    def images(self) -> list[dict]:
-        return self._call(lambda api: api.images())
+    def images(self, all: bool) -> list[dict]:
+        return self._call(lambda api: api.images(all=all))
 
     def inspect_container(self, container_id: str) -> dict:
         return self._call(lambda api: api.inspect_container(container_id))
@@ -94,6 +137,49 @@ class SdkRawAdapter:
 
     def prune_containers(self) -> dict:
         return self._call(lambda api: api.prune_containers())
+
+    def remove_image(self, ref: str, force: bool) -> None:
+        self._call(lambda api: api.remove_image(ref, force=force))
+
+    def inspect_image(self, ref: str) -> dict:
+        return self._call(lambda api: api.inspect_image(ref))
+
+    def pull(self, reference: str) -> list[dict]:
+        # Consumed here, so a connection dropping mid-stream maps like any call.
+        return self._call(lambda api: list(api.pull(reference, stream=True, decode=True)))
+
+    def prune_images(self) -> dict:
+        return self._call(lambda api: api.prune_images())
+
+    def volumes(self) -> dict:
+        return self._call(lambda api: api.volumes())
+
+    def create_volume(self, name: str, driver: str) -> dict:
+        return self._call(lambda api: api.create_volume(name, driver=driver))
+
+    def remove_volume(self, name: str, force: bool) -> None:
+        self._call(lambda api: api.remove_volume(name, force=force))
+
+    def inspect_volume(self, name: str) -> dict:
+        return self._call(lambda api: api.inspect_volume(name))
+
+    def prune_volumes(self) -> dict:
+        return self._call(lambda api: api.prune_volumes())
+
+    def networks(self) -> list[dict]:
+        return self._call(lambda api: api.networks())
+
+    def create_network(self, name: str, driver: str) -> dict:
+        return self._call(lambda api: api.create_network(name, driver=driver))
+
+    def remove_network(self, ref: str) -> None:
+        self._call(lambda api: api.remove_network(ref))
+
+    def inspect_network(self, ref: str) -> dict:
+        return self._call(lambda api: api.inspect_network(ref))
+
+    def prune_networks(self) -> dict:
+        return self._call(lambda api: api.prune_networks())
 
     def update(self, container_id: str, body: dict) -> None:
         # The SDK drops falsy values, so {"Memory": 0} would vanish; the

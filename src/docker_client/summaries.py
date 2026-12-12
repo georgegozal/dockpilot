@@ -42,3 +42,39 @@ class PruneResult:
 
     deleted: tuple[str, ...]
     space_reclaimed: int
+
+
+@dataclass(frozen=True)
+class ImageSummary:
+    id: str
+    short_id: str
+    tags: tuple[str, ...]
+    """Every real tag, e.g. ``nginx:1.27-alpine``; empty for an untagged image."""
+    size: int
+    """Bytes."""
+    created: int
+    """Unix timestamp."""
+
+
+@dataclass(frozen=True)
+class VolumeSummary:
+    name: str
+    driver: str
+    mountpoint: str
+    created: str
+    """Docker's ``CreatedAt`` timestamp, e.g. ``2026-12-12T11:31:03+01:00``."""
+
+
+@dataclass(frozen=True)
+class NetworkSummary:
+    id: str
+    short_id: str
+    name: str
+    driver: str
+    scope: str
+    subnet: str
+    """The first IPAM subnet, or empty."""
+    gateway: str
+    """The first IPAM gateway, or empty."""
+    containers: int
+    """How many containers Docker reports attached."""

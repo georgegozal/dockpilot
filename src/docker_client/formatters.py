@@ -32,3 +32,22 @@ def short_image(tag: str) -> str:
     The CLI shows the full tag (``ContainerSummary.image``) instead.
     """
     return tag.rsplit("/", 1)[-1]
+
+
+def format_size(size_bytes: float) -> str:
+    """Compact size, e.g. ``512B``, ``2.0KB``, ``12.3MB``: both front ends."""
+    n = float(size_bytes)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if abs(n) < 1024:
+            return f"{int(n)}B" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}PB"
+
+
+def full_reference(reference: str) -> str:
+    """An image reference in full: ``redis`` → ``redis:latest``. A tag or
+    digest is kept, and a colon before the last ``/`` is a registry port."""
+    reference = reference.strip()
+    if "@" in reference or ":" in reference.rsplit("/", 1)[-1]:
+        return reference
+    return f"{reference}:latest"

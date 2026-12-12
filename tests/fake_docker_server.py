@@ -19,7 +19,8 @@ class FakeDockerServer:
 
     Paths are given without the ``/v1.45`` prefix, e.g.
     ``server.answer("POST", "/containers/abc/start", 204)``. Unanswered
-    requests get 404. ``requests`` records ``(method, path, query, body)``.
+    requests get 404. A ``bytes`` payload is streamed as is, chunked
+    line by line. ``requests`` records ``(method, path, query, body)``.
     """
 
     def __init__(self):
@@ -39,12 +40,25 @@ class FakeDockerServer:
                 server.requests.append((self.command, path, query, body))
                 status, payload = server.answers.get(
                     (self.command, path), (404, {"message": f"page not found: {path}"}))
+                if isinstance(payload, bytes):
+                    self._send_chunked(status, payload)
+                    return
                 data = b"" if payload is None else json.dumps(payload).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def _send_chunked(self, status, payload):
+                """One chunk per line, as Docker streams pull progress."""
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                for line in payload.splitlines(keepends=True):
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(line), line))
+                self.wfile.write(b"0\r\n\r\n")
 
             do_GET = do_POST = do_DELETE = _handle
 
