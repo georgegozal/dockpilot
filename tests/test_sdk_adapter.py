@@ -126,7 +126,7 @@ def test_pull_returns_every_progress_event_including_a_late_error(server, adapte
     server.answer("POST", "/images/create", 200,
                   b"".join(json.dumps(e).encode() + b"\r\n" for e in events))
 
-    assert adapter.pull("ghcr.io/org/redis:7") == events
+    assert list(adapter.pull("ghcr.io/org/redis:7")) == events
     [(query, _)] = server.calls_to("POST", "/images/create")
     assert set(query.split("&")) >= {"fromImage=ghcr.io%2Forg%2Fredis", "tag=7"}
 
@@ -180,3 +180,49 @@ def test_prunes_return_dockers_report(server, adapter, prune, path, report):
     server.answer("POST", path, 200, report)
 
     assert getattr(adapter, prune)() == report
+
+
+def test_stats_asks_for_one_reading(server, adapter):
+    reading = {"cpu_stats": {"cpu_usage": {"total_usage": 5}}, "memory_stats": {}}
+    server.answer("GET", f"/containers/{CID}/stats", 200, reading)
+
+    assert adapter.stats(CID) == reading
+    [(query, _)] = server.calls_to("GET", f"/containers/{CID}/stats")
+    assert "stream=False" in query.split("&")
+
+
+def frame(stream: int, data: bytes) -> bytes:
+    """One frame of Docker's multiplexed (non-TTY) log stream."""
+    return bytes([stream, 0, 0, 0]) + len(data).to_bytes(4, "big") + data
+
+
+def test_logs_streams_stdout_and_stderr_bytes_demultiplexed(server, adapter):
+    server.answer("GET", f"/containers/{CID}/json", 200, {"Id": CID, "Config": {"Tty": False}})
+    server.answer("GET", f"/containers/{CID}/logs", 200,
+                  frame(1, b"out one\n") + frame(2, b"err two\n"))
+
+    chunks = adapter.logs(CID, tail=50, follow=False, timestamps=True)
+
+    assert b"".join(chunks) == b"out one\nerr two\n"
+    [(query, _)] = server.calls_to("GET", f"/containers/{CID}/logs")
+    assert set(query.split("&")) >= {"stdout=1", "stderr=1", "tail=50", "timestamps=1", "follow=0"}
+
+
+def test_logs_without_a_tail_asks_for_every_line(server, adapter):
+    server.answer("GET", f"/containers/{CID}/json", 200, {"Id": CID, "Config": {"Tty": True}})
+    server.answer("GET", f"/containers/{CID}/logs", 200, b"")
+
+    list(adapter.logs(CID, tail=None, follow=True, timestamps=False))
+
+    [(query, _)] = server.calls_to("GET", f"/containers/{CID}/logs")
+    assert set(query.split("&")) >= {"tail=all", "follow=1", "timestamps=0"}
+
+
+def test_logs_of_a_missing_container_raises_not_found(server, adapter):
+    missing = {"message": f"No such container: {CID}"}
+    server.answer("GET", f"/containers/{CID}/logs", 404, missing)
+    server.answer("GET", f"/containers/{CID}/json", 404, missing)  # the SDK checks for a TTY
+
+    with pytest.raises(NotFound, match="No such container"):
+        adapter.logs(CID, tail=None, follow=False, timestamps=True)
+

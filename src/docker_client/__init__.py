@@ -18,16 +18,20 @@ from src.docker_client.errors import (
 )
 from src.docker_client.formatters import (
     format_ports,
+    format_pull_progress,
     format_size,
     full_reference,
     short_image,
 )
+from src.docker_client.streams import LogStream
 from src.docker_client.summaries import (
     ContainerSummary,
     ImageSummary,
     NetworkSummary,
     PortMapping,
     PruneResult,
+    PullProgress,
+    StatsSnapshot,
     VolumeSummary,
 )
 
@@ -39,13 +43,17 @@ __all__ = [
     "DockerClient",
     "DockerError",
     "ImageSummary",
+    "LogStream",
     "NetworkSummary",
     "NotFound",
     "PortMapping",
     "PruneResult",
+    "PullProgress",
     "RuntimeUnavailable",
+    "StatsSnapshot",
     "VolumeSummary",
     "format_ports",
+    "format_pull_progress",
     "format_size",
     "full_reference",
     "short_image",

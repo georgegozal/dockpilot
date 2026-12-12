@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from src.docker_client.summaries import PortMapping
+from src.docker_client.summaries import PortMapping, PullProgress
 
 MAX_PORTS_SHOWN = 3
 
@@ -51,3 +51,14 @@ def full_reference(reference: str) -> str:
     if "@" in reference or ":" in reference.rsplit("/", 1)[-1]:
         return reference
     return f"{reference}:latest"
+
+
+def format_pull_progress(event: PullProgress) -> str:
+    """The pull dialog's line for one step, e.g.
+    ``[4f55086f7dd0] Downloading  1.5/12.0 MB``."""
+    progress = ""
+    if event.total:
+        mb = 1024 * 1024
+        progress = f"  {(event.current or 0) / mb:.1f}/{event.total / mb:.1f} MB"
+    text = f"{event.status}{progress}"
+    return f"[{event.layer}] {text}" if event.layer else text

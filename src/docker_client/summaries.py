@@ -78,3 +78,39 @@ class NetworkSummary:
     """The first IPAM gateway, or empty."""
     containers: int
     """How many containers Docker reports attached."""
+
+
+@dataclass(frozen=True)
+class StatsSnapshot:
+    """One reading of a container's resource use."""
+
+    cpu_percent: float
+    """Share of the host's CPU time since the previous reading, where one
+    fully busy CPU is 100% (so up to 100% × the CPU count)."""
+    memory_used: int
+    """Bytes. Page cache is left out where Docker reports it as ``cache``
+    (cgroup v1); cgroup v2 counts it, as DockPilot always has."""
+    memory_limit: int
+    """Bytes: the container's limit, or the host's memory when it has none;
+    0 when Docker reports no figure (a stopped container)."""
+    memory_percent: float
+    net_rx: int
+    """Bytes received, summed over every interface."""
+    net_tx: int
+    block_read: int
+    """Bytes read from block devices."""
+    block_write: int
+
+
+@dataclass(frozen=True)
+class PullProgress:
+    """One step of an image pull, as Docker reports it."""
+
+    status: str
+    """E.g. ``Downloading``, ``Pull complete``, ``Status: Downloaded newer image for …``."""
+    layer: str | None = None
+    """The layer (or tag) the step is about; ``None`` for the pull as a whole."""
+    current: int | None = None
+    """Bytes done so far, when the step reports progress."""
+    total: int | None = None
+    """Bytes in all, when the step reports progress."""
