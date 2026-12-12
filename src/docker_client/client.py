@@ -337,7 +337,11 @@ def _stats_snapshot(raw: dict) -> StatsSnapshot:
     system_delta = (cpu.get("system_cpu_usage") or 0) - (precpu.get("system_cpu_usage") or 0)
     cpus = cpu.get("online_cpus") \
         or len((cpu.get("cpu_usage") or {}).get("percpu_usage") or [None])
-    cpu_percent = cpu_delta / system_delta * cpus * 100.0 if system_delta > 0 else 0.0
+    # No previous sample (Docker's first streamed reading) means no interval
+    # to measure: report nothing rather than an average since start.
+    has_previous = bool(precpu.get("system_cpu_usage"))
+    cpu_percent = cpu_delta / system_delta * cpus * 100.0 \
+        if has_previous and system_delta > 0 else 0.0
 
     memory = raw.get("memory_stats") or {}
     # cgroup v1 counts page cache as usage; v2 reports no "cache".

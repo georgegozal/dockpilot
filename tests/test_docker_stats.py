@@ -93,3 +93,12 @@ def test_stats_with_the_runtime_down_raises_runtime_unavailable(adapter, docker)
 
     with pytest.raises(RuntimeUnavailable):
         docker.stats(WEB_ID)
+
+
+def test_a_reading_without_a_previous_sample_shows_no_cpu(adapter, docker):
+    # Docker's first streamed reading has an empty precpu_stats: there is no
+    # interval to measure yet, so no figure rather than an average since start.
+    adapter.stats_by_id[WEB_ID]["precpu_stats"] = {"cpu_usage": {"total_usage": 0},
+                                                   "throttling_data": {}}
+
+    assert docker.stats(WEB_ID).cpu_percent == 0.0
