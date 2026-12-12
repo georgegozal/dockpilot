@@ -23,6 +23,37 @@ class RawAdapter(Protocol):
     def images(self) -> list[dict]:
         """``GET /images/json``."""
 
+    def inspect_container(self, container_id: str) -> dict:
+        """``GET /containers/{id}/json``."""
+
+    def start(self, container_id: str) -> None:
+        """``POST /containers/{id}/start``."""
+
+    def stop(self, container_id: str, timeout: int) -> None:
+        """``POST /containers/{id}/stop?t=…``."""
+
+    def restart(self, container_id: str, timeout: int) -> None:
+        """``POST /containers/{id}/restart?t=…``."""
+
+    def pause(self, container_id: str) -> None:
+        """``POST /containers/{id}/pause``."""
+
+    def unpause(self, container_id: str) -> None:
+        """``POST /containers/{id}/unpause``."""
+
+    def remove(self, container_id: str, force: bool) -> None:
+        """``DELETE /containers/{id}?force=…``."""
+
+    def rename(self, container_id: str, name: str) -> None:
+        """``POST /containers/{id}/rename?name=…``."""
+
+    def prune_containers(self) -> dict:
+        """``POST /containers/prune``."""
+
+    def update(self, container_id: str, body: dict) -> None:
+        """``POST /containers/{id}/update`` with an API body, e.g.
+        ``{"RestartPolicy": {...}}`` or ``{"Memory": n, "MemorySwap": n}``."""
+
 
 class SdkRawAdapter:
     """Raw adapter over the Docker SDK's low-level API client."""
@@ -36,6 +67,42 @@ class SdkRawAdapter:
 
     def images(self) -> list[dict]:
         return self._call(lambda api: api.images())
+
+    def inspect_container(self, container_id: str) -> dict:
+        return self._call(lambda api: api.inspect_container(container_id))
+
+    def start(self, container_id: str) -> None:
+        self._call(lambda api: api.start(container_id))
+
+    def stop(self, container_id: str, timeout: int) -> None:
+        self._call(lambda api: api.stop(container_id, timeout=timeout))
+
+    def restart(self, container_id: str, timeout: int) -> None:
+        self._call(lambda api: api.restart(container_id, timeout=timeout))
+
+    def pause(self, container_id: str) -> None:
+        self._call(lambda api: api.pause(container_id))
+
+    def unpause(self, container_id: str) -> None:
+        self._call(lambda api: api.unpause(container_id))
+
+    def remove(self, container_id: str, force: bool) -> None:
+        self._call(lambda api: api.remove_container(container_id, force=force))
+
+    def rename(self, container_id: str, name: str) -> None:
+        self._call(lambda api: api.rename(container_id, name))
+
+    def prune_containers(self) -> dict:
+        return self._call(lambda api: api.prune_containers())
+
+    def update(self, container_id: str, body: dict) -> None:
+        # Post the body as given: the SDK's update_container() drops falsy
+        # values, so it would silently skip e.g. {"Memory": 0}.
+        def post(api):
+            url = api._url("/containers/{0}/update", container_id)
+            return api._result(api._post_json(url, data=body), True)
+
+        self._call(post)
 
     def _client(self):
         if self._api is None:

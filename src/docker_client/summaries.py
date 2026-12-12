@@ -30,3 +30,11 @@ class ContainerSummary:
     ports: tuple[PortMapping, ...] = ()
     compose_project: str | None = None
     service: str | None = None
+
+
+@dataclass(frozen=True)
+class PruneResult:
+    """What a prune removed: the deleted resources' IDs and bytes reclaimed."""
+
+    deleted: tuple[str, ...]
+    space_reclaimed: int
