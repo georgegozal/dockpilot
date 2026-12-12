@@ -15,7 +15,6 @@ from src.docker_client import (
     ActionFailed,
     ContainerSummary,
     Docker,
-    DockerError,
     NotFound,
     RuntimeUnavailable,
     format_ports,
@@ -279,9 +278,14 @@ def cmd_prune(args) -> None:
 
 
 def cmd_status(args) -> None:
-    try:
-        engine = _docker().engine_version()
-    except DockerError:
+    with _docker_session() as docker:
+        # An unreachable daemon is the status to report; any other failure
+        # stays one, reported as _docker_session does.
+        try:
+            engine = docker.engine_version()
+        except RuntimeUnavailable:
+            engine = None
+    if engine is None:
         print("Docker daemon:  not reachable")
     else:
         print(f"Docker daemon:  connected{f' (Docker {engine})' if engine else ''}")

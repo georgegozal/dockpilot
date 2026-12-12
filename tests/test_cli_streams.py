@@ -80,3 +80,18 @@ def test_the_runtime_down_is_reported_with_a_non_zero_exit(cli_adapter, run_cli,
 
     assert (code, out) == (1, "")
     assert err.startswith("dockpilot: Runtime not running.")
+
+
+def test_status_reports_a_refusal_as_a_failure_not_an_unreachable_daemon(
+        cli_adapter, run_cli, monkeypatch):
+    from src.docker_client import ActionFailed
+
+    def refuse():
+        raise ActionFailed("client version 1.99 is too new")
+
+    monkeypatch.setattr(cli_adapter, "version", refuse)
+
+    code, out, err = run_cli(["status"])
+
+    assert (code, out) == (1, "")
+    assert err == "dockpilot: action failed: client version 1.99 is too new\n"
