@@ -6,9 +6,11 @@ starts a Runtime; that is Runtime code's job (see ``src.runtime``).
 
 from __future__ import annotations
 
+import re
+
 from src.docker_client.adapter import RawAdapter, SdkRawAdapter
-from src.docker_client.errors import ActionFailed, NotFound
-from src.docker_client.summaries import ContainerSummary, PortMapping
+from src.docker_client.errors import ActionFailed, AmbiguousReference, NotFound
+from src.docker_client.summaries import ContainerSummary, PortMapping, PruneResult
 
 LABEL_COMPOSE_PROJECT = "com.docker.compose.project"
 LABEL_COMPOSE_SERVICE = "com.docker.compose.service"
@@ -31,6 +33,73 @@ class Docker:
         tags_by_image_id = self._tags_by_image_id()
         return [_container_summary(c, tags_by_image_id) for c in raw_containers]
 
+    def container(self, ref: str) -> ContainerSummary:
+        """The one container ``ref`` names.
+
+        Tries an exact ID (full or short) or name first, then a unique case-insensitive partial
+        name match. Raises AmbiguousReference (carrying the candidates) when
+        several containers match, NotFound when none does.
+        """
+        containers = self.containers(all=True)
+        # The short ID is the one `ps` prints. Arbitrary ID prefixes don't
+        # count: IDs are hex, so they'd shadow name fragments like "db".
+        exact = [c for c in containers if ref in (c.id, c.short_id, c.name)]
+        if exact:
+            return exact[0]
+        partial = [c for c in containers if ref.lower() in c.name.lower()]
+        if len(partial) == 1:
+            return partial[0]
+        if partial:
+            raise AmbiguousReference(ref, partial)
+        raise NotFound(f"no such container: {ref}")
+
+    def inspect_container(self, container_id: str) -> dict:
+        """The container's full details, as ``docker inspect`` shows them."""
+        return self._raw.inspect_container(container_id)
+
+    def start_container(self, container_id: str) -> None:
+        self._raw.start(container_id)
+
+    def stop_container(self, container_id: str, timeout: int = 10) -> None:
+        self._raw.stop(container_id, timeout)
+
+    def restart_container(self, container_id: str, timeout: int = 10) -> None:
+        self._raw.restart(container_id, timeout)
+
+    def pause_container(self, container_id: str) -> None:
+        self._raw.pause(container_id)
+
+    def unpause_container(self, container_id: str) -> None:
+        self._raw.unpause(container_id)
+
+    def remove_container(self, container_id: str, force: bool = False) -> None:
+        self._raw.remove(container_id, force)
+
+    def rename_container(self, container_id: str, new_name: str) -> None:
+        self._raw.rename(container_id, new_name)
+
+    def set_restart_policy(self, container_id: str, policy: str,
+                           max_retry_count: int = 0) -> None:
+        """``policy`` is one of ``no``, ``always``, ``unless-stopped``,
+        ``on-failure``; Docker refuses anything else."""
+        self._raw.update(container_id, {
+            "RestartPolicy": {"Name": policy, "MaximumRetryCount": max_retry_count},
+        })
+
+    def set_memory_limit(self, container_id: str, limit: str) -> None:
+        """Cap memory, and memory plus swap, at ``limit`` (e.g. ``512m``,
+        ``1g``, or plain bytes). Raises ActionFailed for a malformed limit."""
+        limit_bytes = _parse_memory_limit(limit)
+        self._raw.update(container_id, {"Memory": limit_bytes, "MemorySwap": limit_bytes})
+
+    def prune_containers(self) -> PruneResult:
+        """Remove every stopped container."""
+        raw = self._raw.prune_containers()
+        return PruneResult(
+            deleted=tuple(raw.get("ContainersDeleted") or ()),
+            space_reclaimed=raw.get("SpaceReclaimed") or 0,
+        )
+
     def _tags_by_image_id(self) -> dict[str, list[str]]:
         """Image tags for resolving container images. If the image listing
         fails, every image counts as unresolvable and falls back."""
@@ -39,6 +108,18 @@ class Docker:
         except (ActionFailed, NotFound):
             return {}
         return {i["Id"]: _real_tags(i) for i in raw_images}
+
+
+_MEMORY_LIMIT = re.compile(r"(\d+(?:\.\d+)?)\s*([bkmg]?)b?", re.IGNORECASE)
+_MEMORY_UNITS = {"": 1, "b": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3}
+
+
+def _parse_memory_limit(limit: str) -> int:
+    match = _MEMORY_LIMIT.fullmatch(limit.strip())
+    if match is None:
+        raise ActionFailed(f"invalid memory limit {limit!r}: use a size like 512m or 1g")
+    number, unit = match.groups()
+    return int(float(number) * _MEMORY_UNITS[unit.lower()])
 
 
 def _container_summary(raw: dict, tags_by_image_id: dict[str, list[str]]) -> ContainerSummary:

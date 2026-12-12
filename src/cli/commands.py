@@ -1,18 +1,26 @@
 """CLI commands for DockPilot.
 
 All handlers receive parsed argparse.Namespace objects and write to stdout.
-Mirrors the actions available in the GUI panels. `ps` renders summaries from
-the Docker module (`Docker`); the other commands still go through the old
-`DockerClient` wrapper until they migrate.
+Mirrors the actions available in the GUI panels. Container lookup, `ps`, the
+container actions, container inspect and container prune go through the Docker
+module (`Docker`); logs, stats, images, volumes, networks and their prunes
+still use the old `DockerClient` wrapper until they migrate.
 """
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import NoReturn
 
-import docker.errors
-
-from src.docker_client import Docker, DockerClient, RuntimeUnavailable, format_ports
+from src.docker_client import (
+    ActionFailed,
+    Docker,
+    DockerClient,
+    NotFound,
+    RuntimeUnavailable,
+    format_ports,
+)
 from src.runtime import socket_address, start_hint
 
 RESTART_POLICIES = ("no", "always", "unless-stopped", "on-failure")
@@ -41,26 +49,24 @@ def _runtime_not_running() -> NoReturn:
     sys.exit(1)
 
 
-def resolve_container(client: DockerClient, ref: str):
-    """Find a container by exact ID/name (native Docker resolution), falling
-    back to a substring match on name. Exits with a helpful message if
-    nothing matches or the match is ambiguous.
-    """
-    c = client.get_container(ref)
-    if c:
-        return c
-
-    ref_lower = ref.lower()
-    candidates = [c for c in client.containers(all=True) if ref_lower in c.name.lower()]
-    if len(candidates) == 1:
-        return candidates[0]
-    if len(candidates) > 1:
-        matches = ", ".join(f"{c.name} ({c.short_id})" for c in candidates)
-        print(f"dockpilot: ambiguous reference {ref!r}: matches {matches}", file=sys.stderr)
-        sys.exit(1)
-
-    print(f"dockpilot: no such container: {ref}", file=sys.stderr)
+def _fail(message: str) -> NoReturn:
+    print(f"dockpilot: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+@contextmanager
+def _docker_session() -> Iterator[Docker]:
+    """The Docker module, with its three error kinds mapped to a message on
+    stderr and exit code 1."""
+    try:
+        yield _docker()
+    except RuntimeUnavailable:
+        _runtime_not_running()
+    except NotFound as e:
+        # Also AmbiguousReference, whose message names every candidate.
+        _fail(str(e))
+    except ActionFailed as e:
+        _fail(f"action failed: {e}")
 
 
 def _fmt_size(n: float) -> str:
@@ -108,69 +114,66 @@ def cmd_ps(args) -> None:
 
 
 def cmd_start(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
-    client.start_container(c.id)
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        docker.start_container(c.id)
     print(f"✓  Started '{c.name}'.")
 
 
 def cmd_stop(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
-    client.stop_container(c.id, timeout=args.timeout)
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        docker.stop_container(c.id, timeout=args.timeout)
     print(f"✓  Stopped '{c.name}'.")
 
 
 def cmd_restart(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
-    client.restart_container(c.id, timeout=args.timeout)
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        docker.restart_container(c.id, timeout=args.timeout)
     print(f"✓  Restarted '{c.name}'.")
 
 
 def cmd_rm(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
-    name = c.name
-    if not args.force and c.status == "running":
-        print(f"dockpilot: container '{name}' is running. Use -f/--force to remove anyway.",
-              file=sys.stderr)
-        sys.exit(1)
-    client.remove_container(c.id, force=args.force)
-    print(f"✓  Removed '{name}'.")
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        if not args.force and c.state == "running":
+            _fail(f"container '{c.name}' is running. Use -f/--force to remove anyway.")
+        docker.remove_container(c.id, force=args.force)
+    print(f"✓  Removed '{c.name}'.")
 
 
 def cmd_rename(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
-    old_name = c.name
-    client.rename_container(c.id, args.new_name)
-    print(f"✓  Renamed '{old_name}' → '{args.new_name}'.")
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        docker.rename_container(c.id, args.new_name)
+    print(f"✓  Renamed '{c.name}' → '{args.new_name}'.")
 
 
 def cmd_restart_policy(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
     max_retry = args.max_retry or 0
-    client.set_restart_policy(c.id, args.policy, max_retry)
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        docker.set_restart_policy(c.id, args.policy, max_retry)
     suffix = f" (max retries: {max_retry})" if args.policy == "on-failure" else ""
     print(f"✓  Restart policy for '{c.name}' set to '{args.policy}'{suffix}.")
 
 
 def cmd_mem(args) -> None:
-    client = _client()
-    c = resolve_container(client, args.ref)
     limit = args.limit.strip().lower()
-    client.update_container(c.id, limit)
-    if limit in ("0", ""):
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        docker.set_memory_limit(c.id, limit)
+    if limit == "0":
         print(f"✓  Memory limit removed from '{c.name}'.")
     else:
         print(f"✓  Memory limit for '{c.name}' set to {limit}.")
 
 
 def cmd_logs(args) -> None:
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
     client = _client()
-    c = resolve_container(client, args.ref)
     timestamps = not args.no_timestamps
     if args.follow:
         try:
@@ -188,12 +191,11 @@ def cmd_logs(args) -> None:
 def cmd_stats(args) -> None:
     from src.workers.stats_worker import StatsWorker
 
-    client = _client()
-    c = resolve_container(client, args.ref)
-    if c.status != "running":
-        print(f"dockpilot: container '{c.name}' is not running.", file=sys.stderr)
-        sys.exit(1)
-    raw = client.container_stats(c.id, stream=False)
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+    if c.state != "running":
+        _fail(f"container '{c.name}' is not running.")
+    raw = _client().container_stats(c.id, stream=False)
     s = StatsWorker._parse(raw)
     print(f"Container:  {c.name}")
     print(f"CPU:        {s['cpu_pct']:.1f}%")
@@ -205,21 +207,23 @@ def cmd_stats(args) -> None:
 def cmd_inspect(args) -> None:
     import json
 
-    client = _client()
     kind = args.type
-    try:
-        if kind == "container":
-            c = resolve_container(client, args.ref)
-            data = client.inspect_container(c.id)
-        elif kind == "image":
-            data = client.inspect_image(args.ref)
-        elif kind == "volume":
-            data = client.inspect_volume(args.ref)
-        else:
-            data = client.inspect_network(args.ref)
-    except docker.errors.NotFound:
-        print(f"dockpilot: no such {kind}: {args.ref}", file=sys.stderr)
-        sys.exit(1)
+    if kind == "container":
+        with _docker_session() as docker:
+            data = docker.inspect_container(docker.container(args.ref).id)
+    else:
+        from docker.errors import NotFound as SdkNotFound
+
+        client = _client()
+        try:
+            if kind == "image":
+                data = client.inspect_image(args.ref)
+            elif kind == "volume":
+                data = client.inspect_volume(args.ref)
+            else:
+                data = client.inspect_network(args.ref)
+        except SdkNotFound:
+            _fail(f"no such {kind}: {args.ref}")
     print(json.dumps(data, indent=2, default=str))
 
 
@@ -252,12 +256,13 @@ def cmd_pull(args) -> None:
 
 
 def cmd_rmi(args) -> None:
+    from docker.errors import NotFound as SdkNotFound
+
     client = _client()
     try:
         client.remove_image(args.ref, force=args.force)
-    except docker.errors.NotFound:
-        print(f"dockpilot: no such image: {args.ref}", file=sys.stderr)
-        sys.exit(1)
+    except SdkNotFound:
+        _fail(f"no such image: {args.ref}")
     print(f"✓  Removed image '{args.ref}'.")
 
 
@@ -290,29 +295,33 @@ def cmd_networks(args) -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_prune(args) -> None:
-    client = _client()
-    targets = []
-    if args.all or args.containers or not (args.images or args.volumes or args.networks):
-        targets.append(("containers", client.prune_containers))
-    if args.all or args.images:
-        targets.append(("images", client.prune_images))
-    if args.all or args.volumes:
-        targets.append(("volumes", client.prune_volumes))
-    if args.all or args.networks:
-        targets.append(("networks", client.prune_networks))
+    prune_containers = args.all or args.containers or not (args.images or args.volumes or args.networks)
+    legacy_targets = [name for name, wanted in (("images", args.all or args.images),
+                                                ("volumes", args.all or args.volumes),
+                                                ("networks", args.all or args.networks)) if wanted]
 
     if not args.yes:
-        names = ", ".join(name for name, _ in targets)
+        names = ", ".join((["containers"] if prune_containers else []) + legacy_targets)
         ans = input(f"Prune unused {names}? [y/N] ").strip().lower()
         if ans != "y":
             print("Aborted.")
             return
 
-    for name, fn in targets:
-        result = fn()
+    if prune_containers:
+        with _docker_session() as docker:
+            pruned = docker.prune_containers()
+        print(f"✓  Pruned {len(pruned.deleted)} containers ({_fmt_size(pruned.space_reclaimed)} reclaimed).")
+
+    if not legacy_targets:
+        return
+    client = _client()
+    prune_by_name = {"images": client.prune_images, "volumes": client.prune_volumes,
+                     "networks": client.prune_networks}
+    for name in legacy_targets:
+        result = prune_by_name[name]()
         reclaimed = result.get("SpaceReclaimed", 0) if isinstance(result, dict) else 0
-        deleted = result.get("ContainersDeleted") or result.get("ImagesDeleted") or \
-            result.get("VolumesDeleted") or result.get("NetworksDeleted") or []
+        deleted = result.get("ImagesDeleted") or result.get("VolumesDeleted") or \
+            result.get("NetworksDeleted") or []
         print(f"✓  Pruned {len(deleted)} {name} ({_fmt_size(reclaimed)} reclaimed).")
 
 

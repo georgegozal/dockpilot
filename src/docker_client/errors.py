@@ -15,3 +15,18 @@ class NotFound(DockerError):
 
 class ActionFailed(DockerError):
     """Docker refused or failed an action; the message is Docker's own."""
+
+
+class AmbiguousReference(NotFound):
+    """A container reference matches more than one container.
+
+    A kind of Not found (no single container answers to the reference), so it
+    adds no fourth error kind. ``candidates`` holds the matching containers'
+    summaries, each with a name and short ID.
+    """
+
+    def __init__(self, ref: str, candidates):
+        self.ref = ref
+        self.candidates = tuple(candidates)
+        matches = ", ".join(f"{c.name} ({c.short_id})" for c in self.candidates)
+        super().__init__(f"ambiguous reference {ref!r}: matches {matches}")

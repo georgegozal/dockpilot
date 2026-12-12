@@ -2,29 +2,9 @@
 
 import pytest
 
-from src.cli.app import cli_main
-from tests.fake_docker import FakeRawAdapter
 
-
-@pytest.fixture
-def adapter(monkeypatch):
-    fake = FakeRawAdapter()
-    monkeypatch.setattr("src.docker_client.client.SdkRawAdapter", lambda socket_address: fake)
-    return fake
-
-
-def run(argv, capsys):
-    try:
-        cli_main(argv)
-        code = 0
-    except SystemExit as e:
-        code = e.code
-    out, err = capsys.readouterr()
-    return code, out, err
-
-
-def test_ps_all_lists_every_container_with_full_image_and_ports(adapter, capsys):
-    code, out, err = run(["ps", "-a"], capsys)
+def test_ps_all_lists_every_container_with_full_image_and_ports(cli_adapter, run_cli):
+    code, out, err = run_cli(["ps", "-a"])
 
     assert (code, err) == (0, "")
     assert out.splitlines() == [
@@ -36,35 +16,35 @@ def test_ps_all_lists_every_container_with_full_image_and_ports(adapter, capsys)
     ]
 
 
-def test_ps_shows_the_full_tag_not_the_short_form(adapter, capsys):
-    for image in adapter.image_list:
+def test_ps_shows_the_full_tag_not_the_short_form(cli_adapter, run_cli):
+    for image in cli_adapter.image_list:
         image["RepoTags"] = ["ghcr.io/org/nginx:1.27-alpine"]
 
-    _, out, _ = run(["ps"], capsys)
+    _, out, _ = run_cli(["ps"])
 
     assert "ghcr.io/org/nginx:1.27-alpine" in out
 
 
-def test_ps_lists_only_running_containers_by_default(adapter, capsys):
-    code, out, _ = run(["ps"], capsys)
+def test_ps_lists_only_running_containers_by_default(cli_adapter, run_cli):
+    code, out, _ = run_cli(["ps"])
 
     assert code == 0
     assert "dockpilot-fixture-web" in out
     assert "dockpilot-fixture-app-1" not in out
 
 
-def test_ps_with_no_containers_says_so(adapter, capsys):
-    adapter.container_list.clear()
+def test_ps_with_no_containers_says_so(cli_adapter, run_cli):
+    cli_adapter.container_list.clear()
 
-    code, out, _ = run(["ps", "-a"], capsys)
+    code, out, _ = run_cli(["ps", "-a"])
 
     assert (code, out) == (0, "No containers.\n")
 
 
-def test_ps_with_the_runtime_down_reports_it_and_exits_non_zero(adapter, capsys):
-    adapter.running = False
+def test_ps_with_the_runtime_down_reports_it_and_exits_non_zero(cli_adapter, run_cli):
+    cli_adapter.running = False
 
-    code, out, err = run(["ps", "-a"], capsys)
+    code, out, err = run_cli(["ps", "-a"])
 
     assert code != 0
     assert out == ""
@@ -75,20 +55,20 @@ def test_ps_with_the_runtime_down_reports_it_and_exits_non_zero(adapter, capsys)
     ("darwin", "colima start"),
     ("linux", "systemctl start docker"),
 ])
-def test_runtime_down_hint_fits_the_platform(adapter, capsys, monkeypatch, platform, hint):
-    adapter.running = False
+def test_runtime_down_hint_fits_the_platform(cli_adapter, monkeypatch, platform, hint, run_cli):
+    cli_adapter.running = False
     monkeypatch.setattr("sys.platform", platform)
 
-    _, _, err = run(["ps"], capsys)
+    _, _, err = run_cli(["ps"])
 
     assert hint in err
 
 
-def test_runtime_down_hint_does_not_call_docker_a_service(adapter, capsys, monkeypatch):
+def test_runtime_down_hint_does_not_call_docker_a_service(cli_adapter, monkeypatch, run_cli):
     """GLOSSARY: a Service is a role within a Compose project, not dockerd."""
-    adapter.running = False
+    cli_adapter.running = False
     monkeypatch.setattr("sys.platform", "linux")
 
-    _, _, err = run(["ps"], capsys)
+    _, _, err = run_cli(["ps"])
 
     assert "service" not in err.lower()
