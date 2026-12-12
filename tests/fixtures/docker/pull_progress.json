@@ -1,0 +1,59 @@
+{
+  "image": "hello-world:latest",
+  "events": [
+    {
+      "status": "Pulling from library/hello-world",
+      "id": "latest"
+    },
+    {
+      "status": "Pulling fs layer",
+      "progressDetail": {},
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Downloading",
+      "progressDetail": {
+        "current": 2415,
+        "total": 2415
+      },
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Verifying Checksum",
+      "progressDetail": {},
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Download complete",
+      "progressDetail": {},
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Extracting",
+      "progressDetail": {
+        "current": 2415,
+        "total": 2415
+      },
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Extracting",
+      "progressDetail": {
+        "current": 2415,
+        "total": 2415
+      },
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Pull complete",
+      "progressDetail": {},
+      "id": "4f55086f7dd0"
+    },
+    {
+      "status": "Digest: sha256:8c1bdbe92e92a6c632bd8ece95b3547a40c7607df1e44fd91f649a030a4abdd1"
+    },
+    {
+      "status": "Status: Downloaded newer image for hello-world:latest"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "Name": "dockpilot-fixture_default",
+    "Id": "3f58079b7292470b1a36ee5f159fe4eba160a6a807349f243b6bc2df6eb6c294",
+    "Created": "2026-12-12T11:31:03.399341076+01:00",
+    "Scope": "local",
+    "Driver": "bridge",
+    "EnableIPv4": true,
+    "EnableIPv6": false,
+    "IPAM": {
+      "Driver": "default",
+      "Options": null,
+      "Config": [
+        {
+          "Subnet": "172.25.0.0/16",
+          "Gateway": "172.25.0.1"
+        }
+      ]
+    },
+    "Internal": false,
+    "Attachable": false,
+    "Ingress": false,
+    "ConfigFrom": {
+      "Network": ""
+    },
+    "ConfigOnly": false,
+    "Options": {},
+    "Labels": {
+      "com.docker.compose.network": "default",
+      "com.docker.compose.project": "dockpilot-fixture",
+      "dockpilot.fixture": "compose"
+    }
+  }
+]

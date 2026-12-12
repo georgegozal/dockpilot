@@ -1,0 +1,178 @@
+[
+  {
+    "Id": "f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4",
+    "Names": [
+      "/dockpilot-fixture-worker-1"
+    ],
+    "Image": "nginx:1.27-alpine",
+    "ImageID": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+    "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'",
+    "Created": 1797071463,
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 80,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.container-number": "1",
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "dockpilot-fixture",
+      "com.docker.compose.service": "worker",
+      "dockpilot.fixture": "compose",
+      "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+    },
+    "State": "running",
+    "Status": "Up 2 seconds",
+    "HostConfig": {
+      "NetworkMode": "dockpilot-fixture_default"
+    },
+    "Health": {
+      "Status": "none",
+      "FailingStreak": 0
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "dockpilot-fixture_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "3f58079b7292470b1a36ee5f159fe4eba160a6a807349f243b6bc2df6eb6c294",
+          "EndpointID": "7a3604ac693de1ebf395465410b8512327e83b6ab8dc1e12cf0191fee4f226e9",
+          "Gateway": "172.25.0.1",
+          "IPAddress": "172.25.0.2",
+          "MacAddress": "3a:c3:50:42:a9:66",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": null
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052",
+    "Names": [
+      "/dockpilot-fixture-app-1"
+    ],
+    "Image": "nginx:1.27-alpine",
+    "ImageID": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+    "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'",
+    "Created": 1797071463,
+    "Ports": [],
+    "Labels": {
+      "com.docker.compose.container-number": "1",
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "dockpilot-fixture",
+      "com.docker.compose.service": "app",
+      "dockpilot.fixture": "compose",
+      "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+    },
+    "State": "exited",
+    "Status": "Exited (137) 2 seconds ago",
+    "HostConfig": {
+      "NetworkMode": "dockpilot-fixture_default"
+    },
+    "Health": {
+      "Status": "none",
+      "FailingStreak": 0
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "dockpilot-fixture_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "3f58079b7292470b1a36ee5f159fe4eba160a6a807349f243b6bc2df6eb6c294",
+          "EndpointID": "",
+          "Gateway": "",
+          "IPAddress": "",
+          "MacAddress": "",
+          "IPPrefixLen": 0,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": null
+        }
+      }
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "dockpilot-fixture_data",
+        "Source": "/mnt/big_disk/docker/volumes/dockpilot-fixture_data/_data",
+        "Destination": "/data",
+        "Driver": "local",
+        "Mode": "rw",
+        "RW": true,
+        "Propagation": ""
+      }
+    ]
+  },
+  {
+    "Id": "85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266",
+    "Names": [
+      "/dockpilot-fixture-web"
+    ],
+    "Image": "nginx:1.27-alpine",
+    "ImageID": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+    "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'",
+    "Created": 1797071463,
+    "Ports": [
+      {
+        "IP": "0.0.0.0",
+        "PrivatePort": 80,
+        "PublicPort": 8080,
+        "Type": "tcp"
+      },
+      {
+        "IP": "::",
+        "PrivatePort": 80,
+        "PublicPort": 8080,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "dockpilot.fixture": "standalone",
+      "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+    },
+    "State": "running",
+    "Status": "Up 2 seconds",
+    "HostConfig": {
+      "NetworkMode": "bridge"
+    },
+    "Health": {
+      "Status": "none",
+      "FailingStreak": 0
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "dc93991aa33c6b8245f9df48520713c3f0e95adfb7270a96e7f1af11d568cf98",
+          "EndpointID": "d2dcb51af8440048d52de6cc0b02ae98f4fea475c82995db4d7629b441c171c0",
+          "Gateway": "172.17.0.1",
+          "IPAddress": "172.17.0.2",
+          "MacAddress": "be:4a:c8:f5:1a:9d",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": null
+        }
+      }
+    },
+    "Mounts": []
+  }
+]

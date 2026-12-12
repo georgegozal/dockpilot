@@ -1,0 +1,18 @@
+{
+  "Volumes": [
+    {
+      "CreatedAt": "2026-12-12T11:31:03+01:00",
+      "Driver": "local",
+      "Labels": {
+        "com.docker.compose.project": "dockpilot-fixture",
+        "com.docker.compose.volume": "data",
+        "dockpilot.fixture": "compose"
+      },
+      "Mountpoint": "/mnt/big_disk/docker/volumes/dockpilot-fixture_data/_data",
+      "Name": "dockpilot-fixture_data",
+      "Options": null,
+      "Scope": "local"
+    }
+  ],
+  "Warnings": null
+}

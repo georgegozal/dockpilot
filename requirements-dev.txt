@@ -1,0 +1,3 @@
+# Test tooling. The test suite needs neither Docker nor Qt.
+# Recording fixtures (scripts/record_fixtures.py) also needs requirements.txt.
+pytest>=7.0

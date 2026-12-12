@@ -1,0 +1,687 @@
+[
+  {
+    "Id": "f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4",
+    "Created": "2026-12-12T10:31:03.743263209Z",
+    "Path": "/docker-entrypoint.sh",
+    "Args": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 29495,
+      "ExitCode": 0,
+      "Error": "",
+      "StartedAt": "2026-12-12T10:31:09.152577336Z",
+      "FinishedAt": "0001-01-01T00:00:00Z"
+    },
+    "Image": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+    "ResolvConfPath": "/mnt/big_disk/docker/containers/f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4/resolv.conf",
+    "HostnamePath": "/mnt/big_disk/docker/containers/f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4/hostname",
+    "HostsPath": "/mnt/big_disk/docker/containers/f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4/hosts",
+    "LogPath": "/mnt/big_disk/docker/containers/f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4/f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4-json.log",
+    "Name": "/dockpilot-fixture-worker-1",
+    "RestartCount": 0,
+    "Driver": "overlay2",
+    "Platform": "linux",
+    "MountLabel": "",
+    "ProcessLabel": "",
+    "AppArmorProfile": "",
+    "ExecIDs": null,
+    "HostConfig": {
+      "Binds": null,
+      "ContainerIDFile": "",
+      "LogConfig": {
+        "Type": "json-file",
+        "Config": {}
+      },
+      "NetworkMode": "dockpilot-fixture_default",
+      "PortBindings": {},
+      "RestartPolicy": {
+        "Name": "no",
+        "MaximumRetryCount": 0
+      },
+      "AutoRemove": false,
+      "VolumeDriver": "",
+      "VolumesFrom": null,
+      "ConsoleSize": [
+        0,
+        0
+      ],
+      "CapAdd": null,
+      "CapDrop": null,
+      "CgroupnsMode": "private",
+      "Dns": null,
+      "DnsOptions": null,
+      "DnsSearch": null,
+      "ExtraHosts": null,
+      "GroupAdd": null,
+      "IpcMode": "private",
+      "Cgroup": "",
+      "Links": null,
+      "OomScoreAdj": 0,
+      "PidMode": "",
+      "Privileged": false,
+      "PublishAllPorts": false,
+      "ReadonlyRootfs": false,
+      "SecurityOpt": null,
+      "UTSMode": "",
+      "UsernsMode": "",
+      "ShmSize": 67108864,
+      "Runtime": "runc",
+      "Isolation": "",
+      "CpuShares": 0,
+      "Memory": 0,
+      "NanoCpus": 0,
+      "CgroupParent": "",
+      "BlkioWeight": 0,
+      "BlkioWeightDevice": null,
+      "BlkioDeviceReadBps": null,
+      "BlkioDeviceWriteBps": null,
+      "BlkioDeviceReadIOps": null,
+      "BlkioDeviceWriteIOps": null,
+      "CpuPeriod": 0,
+      "CpuQuota": 0,
+      "CpuRealtimePeriod": 0,
+      "CpuRealtimeRuntime": 0,
+      "CpusetCpus": "",
+      "CpusetMems": "",
+      "Devices": null,
+      "DeviceCgroupRules": null,
+      "DeviceRequests": null,
+      "MemoryReservation": 0,
+      "MemorySwap": 0,
+      "MemorySwappiness": null,
+      "OomKillDisable": null,
+      "PidsLimit": null,
+      "Ulimits": null,
+      "CpuCount": 0,
+      "CpuPercent": 0,
+      "IOMaximumIOps": 0,
+      "IOMaximumBandwidth": 0,
+      "MaskedPaths": [
+        "/proc/acpi",
+        "/proc/asound",
+        "/proc/interrupts",
+        "/proc/kcore",
+        "/proc/keys",
+        "/proc/latency_stats",
+        "/proc/sched_debug",
+        "/proc/scsi",
+        "/proc/timer_list",
+        "/proc/timer_stats",
+        "/sys/devices/virtual/powercap",
+        "/sys/firmware",
+        "/sys/devices/system/cpu/cpu0/thermal_throttle",
+        "/sys/devices/system/cpu/cpu1/thermal_throttle",
+        "/sys/devices/system/cpu/cpu2/thermal_throttle",
+        "/sys/devices/system/cpu/cpu3/thermal_throttle",
+        "/sys/devices/system/cpu/cpu4/thermal_throttle",
+        "/sys/devices/system/cpu/cpu5/thermal_throttle",
+        "/sys/devices/system/cpu/cpu6/thermal_throttle",
+        "/sys/devices/system/cpu/cpu7/thermal_throttle"
+      ],
+      "ReadonlyPaths": [
+        "/proc/bus",
+        "/proc/fs",
+        "/proc/irq",
+        "/proc/sys",
+        "/proc/sysrq-trigger"
+      ]
+    },
+    "GraphDriver": {
+      "Data": {
+        "ID": "f71b6f427e32d6affa48c36702bb3ab53e3a4068f9c0fa05bdc0d492a1e061a4",
+        "LowerDir": "/mnt/big_disk/docker/overlay2/a532639505065af25e10ee5ec60978494b036ddabaea1767422f65a55087685c-init/diff:/mnt/big_disk/docker/overlay2/97acbce5807dbffe27c5eec3e26c5957a8110b56569ba4dd0e6e6d9453f37232/diff:/mnt/big_disk/docker/overlay2/e399560e949b48196fca2b635bcb409da098dc0974ba94334df3ce39a94772f6/diff:/mnt/big_disk/docker/overlay2/4e1db6fe9a60adc92f700f58ba2f21152e45644849faf31d3b215310e874b477/diff:/mnt/big_disk/docker/overlay2/e88d7e42c0540e7b0ed35a41824013c11b592eb11af4f0b1fd65745c19c0a5d7/diff:/mnt/big_disk/docker/overlay2/120481e7778fa9d1e08fad112f9739039055d04fcf993c5bc549b17efe6a5564/diff:/mnt/big_disk/docker/overlay2/a12436fc5a0e6d13b784437fb1011288346ea76b290100ef1504fdfa9c01d634/diff:/mnt/big_disk/docker/overlay2/23add48ec48954301fedcec3a752e7a365887226af8afb1719847174b8bbf5ab/diff:/mnt/big_disk/docker/overlay2/fed30aac972f68c3e1bd1fca14af02e92b852a68820e0414a0a24c647631feb4/diff",
+        "MergedDir": "/mnt/big_disk/docker/overlay2/a532639505065af25e10ee5ec60978494b036ddabaea1767422f65a55087685c/merged",
+        "UpperDir": "/mnt/big_disk/docker/overlay2/a532639505065af25e10ee5ec60978494b036ddabaea1767422f65a55087685c/diff",
+        "WorkDir": "/mnt/big_disk/docker/overlay2/a532639505065af25e10ee5ec60978494b036ddabaea1767422f65a55087685c/work"
+      },
+      "Name": "overlay2"
+    },
+    "Mounts": [],
+    "Config": {
+      "Hostname": "f71b6f427e32",
+      "Domainname": "",
+      "User": "",
+      "AttachStdin": false,
+      "AttachStdout": true,
+      "AttachStderr": true,
+      "ExposedPorts": {
+        "80/tcp": {}
+      },
+      "Tty": false,
+      "OpenStdin": false,
+      "StdinOnce": false,
+      "Env": [
+        "PATH=***",
+        "NGINX_VERSION=***",
+        "PKG_RELEASE=***",
+        "DYNPKG_RELEASE=***",
+        "NJS_VERSION=***",
+        "NJS_RELEASE=***"
+      ],
+      "Cmd": [
+        "nginx",
+        "-g",
+        "daemon off;"
+      ],
+      "Image": "nginx:1.27-alpine",
+      "Volumes": null,
+      "WorkingDir": "/",
+      "Entrypoint": [
+        "/docker-entrypoint.sh"
+      ],
+      "Labels": {
+        "com.docker.compose.container-number": "1",
+        "com.docker.compose.oneoff": "False",
+        "com.docker.compose.project": "dockpilot-fixture",
+        "com.docker.compose.service": "worker",
+        "dockpilot.fixture": "compose",
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+      },
+      "StopSignal": "SIGQUIT"
+    },
+    "NetworkSettings": {
+      "SandboxID": "62aa349f7e5a1a98eff65640439d8c940bf664fa65ee0758e46961fe7f26ff56",
+      "SandboxKey": "/var/run/docker/netns/62aa349f7e5a",
+      "Ports": {
+        "80/tcp": null
+      },
+      "Networks": {
+        "dockpilot-fixture_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": [
+            "worker"
+          ],
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "3f58079b7292470b1a36ee5f159fe4eba160a6a807349f243b6bc2df6eb6c294",
+          "EndpointID": "7a3604ac693de1ebf395465410b8512327e83b6ab8dc1e12cf0191fee4f226e9",
+          "Gateway": "172.25.0.1",
+          "IPAddress": "172.25.0.2",
+          "MacAddress": "3a:c3:50:42:a9:66",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": [
+            "dockpilot-fixture-worker-1",
+            "worker",
+            "f71b6f427e32"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "Id": "f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052",
+    "Created": "2026-12-12T10:31:03.582035881Z",
+    "Path": "/docker-entrypoint.sh",
+    "Args": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "State": {
+      "Status": "exited",
+      "Running": false,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 0,
+      "ExitCode": 137,
+      "Error": "",
+      "StartedAt": "2026-12-12T10:31:03.847106727Z",
+      "FinishedAt": "2026-12-12T10:31:09.033856447Z"
+    },
+    "Image": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+    "ResolvConfPath": "/mnt/big_disk/docker/containers/f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052/resolv.conf",
+    "HostnamePath": "/mnt/big_disk/docker/containers/f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052/hostname",
+    "HostsPath": "/mnt/big_disk/docker/containers/f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052/hosts",
+    "LogPath": "/mnt/big_disk/docker/containers/f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052/f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052-json.log",
+    "Name": "/dockpilot-fixture-app-1",
+    "RestartCount": 0,
+    "Driver": "overlay2",
+    "Platform": "linux",
+    "MountLabel": "",
+    "ProcessLabel": "",
+    "AppArmorProfile": "",
+    "ExecIDs": null,
+    "HostConfig": {
+      "Binds": [
+        "dockpilot-fixture_data:/data:rw"
+      ],
+      "ContainerIDFile": "",
+      "LogConfig": {
+        "Type": "json-file",
+        "Config": {}
+      },
+      "NetworkMode": "dockpilot-fixture_default",
+      "PortBindings": {},
+      "RestartPolicy": {
+        "Name": "no",
+        "MaximumRetryCount": 0
+      },
+      "AutoRemove": false,
+      "VolumeDriver": "",
+      "VolumesFrom": null,
+      "ConsoleSize": [
+        0,
+        0
+      ],
+      "CapAdd": null,
+      "CapDrop": null,
+      "CgroupnsMode": "private",
+      "Dns": null,
+      "DnsOptions": null,
+      "DnsSearch": null,
+      "ExtraHosts": null,
+      "GroupAdd": null,
+      "IpcMode": "private",
+      "Cgroup": "",
+      "Links": null,
+      "OomScoreAdj": 0,
+      "PidMode": "",
+      "Privileged": false,
+      "PublishAllPorts": false,
+      "ReadonlyRootfs": false,
+      "SecurityOpt": null,
+      "UTSMode": "",
+      "UsernsMode": "",
+      "ShmSize": 67108864,
+      "Runtime": "runc",
+      "Isolation": "",
+      "CpuShares": 0,
+      "Memory": 0,
+      "NanoCpus": 0,
+      "CgroupParent": "",
+      "BlkioWeight": 0,
+      "BlkioWeightDevice": null,
+      "BlkioDeviceReadBps": null,
+      "BlkioDeviceWriteBps": null,
+      "BlkioDeviceReadIOps": null,
+      "BlkioDeviceWriteIOps": null,
+      "CpuPeriod": 0,
+      "CpuQuota": 0,
+      "CpuRealtimePeriod": 0,
+      "CpuRealtimeRuntime": 0,
+      "CpusetCpus": "",
+      "CpusetMems": "",
+      "Devices": null,
+      "DeviceCgroupRules": null,
+      "DeviceRequests": null,
+      "MemoryReservation": 0,
+      "MemorySwap": 0,
+      "MemorySwappiness": null,
+      "OomKillDisable": null,
+      "PidsLimit": null,
+      "Ulimits": null,
+      "CpuCount": 0,
+      "CpuPercent": 0,
+      "IOMaximumIOps": 0,
+      "IOMaximumBandwidth": 0,
+      "MaskedPaths": [
+        "/proc/acpi",
+        "/proc/asound",
+        "/proc/interrupts",
+        "/proc/kcore",
+        "/proc/keys",
+        "/proc/latency_stats",
+        "/proc/sched_debug",
+        "/proc/scsi",
+        "/proc/timer_list",
+        "/proc/timer_stats",
+        "/sys/devices/virtual/powercap",
+        "/sys/firmware",
+        "/sys/devices/system/cpu/cpu0/thermal_throttle",
+        "/sys/devices/system/cpu/cpu1/thermal_throttle",
+        "/sys/devices/system/cpu/cpu2/thermal_throttle",
+        "/sys/devices/system/cpu/cpu3/thermal_throttle",
+        "/sys/devices/system/cpu/cpu4/thermal_throttle",
+        "/sys/devices/system/cpu/cpu5/thermal_throttle",
+        "/sys/devices/system/cpu/cpu6/thermal_throttle",
+        "/sys/devices/system/cpu/cpu7/thermal_throttle"
+      ],
+      "ReadonlyPaths": [
+        "/proc/bus",
+        "/proc/fs",
+        "/proc/irq",
+        "/proc/sys",
+        "/proc/sysrq-trigger"
+      ]
+    },
+    "GraphDriver": {
+      "Data": {
+        "ID": "f31c350e3aeec4c419a0d41830eecdcf288d657bb50fc328b29c5ca5f7dd2052",
+        "LowerDir": "/mnt/big_disk/docker/overlay2/05967175aa862797f68e7942c1be5371a8dec4b1a4d533b9676ee5083cd8f97e-init/diff:/mnt/big_disk/docker/overlay2/97acbce5807dbffe27c5eec3e26c5957a8110b56569ba4dd0e6e6d9453f37232/diff:/mnt/big_disk/docker/overlay2/e399560e949b48196fca2b635bcb409da098dc0974ba94334df3ce39a94772f6/diff:/mnt/big_disk/docker/overlay2/4e1db6fe9a60adc92f700f58ba2f21152e45644849faf31d3b215310e874b477/diff:/mnt/big_disk/docker/overlay2/e88d7e42c0540e7b0ed35a41824013c11b592eb11af4f0b1fd65745c19c0a5d7/diff:/mnt/big_disk/docker/overlay2/120481e7778fa9d1e08fad112f9739039055d04fcf993c5bc549b17efe6a5564/diff:/mnt/big_disk/docker/overlay2/a12436fc5a0e6d13b784437fb1011288346ea76b290100ef1504fdfa9c01d634/diff:/mnt/big_disk/docker/overlay2/23add48ec48954301fedcec3a752e7a365887226af8afb1719847174b8bbf5ab/diff:/mnt/big_disk/docker/overlay2/fed30aac972f68c3e1bd1fca14af02e92b852a68820e0414a0a24c647631feb4/diff",
+        "MergedDir": "/mnt/big_disk/docker/overlay2/05967175aa862797f68e7942c1be5371a8dec4b1a4d533b9676ee5083cd8f97e/merged",
+        "UpperDir": "/mnt/big_disk/docker/overlay2/05967175aa862797f68e7942c1be5371a8dec4b1a4d533b9676ee5083cd8f97e/diff",
+        "WorkDir": "/mnt/big_disk/docker/overlay2/05967175aa862797f68e7942c1be5371a8dec4b1a4d533b9676ee5083cd8f97e/work"
+      },
+      "Name": "overlay2"
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "dockpilot-fixture_data",
+        "Source": "/mnt/big_disk/docker/volumes/dockpilot-fixture_data/_data",
+        "Destination": "/data",
+        "Driver": "local",
+        "Mode": "rw",
+        "RW": true,
+        "Propagation": ""
+      }
+    ],
+    "Config": {
+      "Hostname": "f31c350e3aee",
+      "Domainname": "",
+      "User": "",
+      "AttachStdin": false,
+      "AttachStdout": true,
+      "AttachStderr": true,
+      "ExposedPorts": {
+        "80/tcp": {}
+      },
+      "Tty": false,
+      "OpenStdin": false,
+      "StdinOnce": false,
+      "Env": [
+        "PATH=***",
+        "NGINX_VERSION=***",
+        "PKG_RELEASE=***",
+        "DYNPKG_RELEASE=***",
+        "NJS_VERSION=***",
+        "NJS_RELEASE=***"
+      ],
+      "Cmd": [
+        "nginx",
+        "-g",
+        "daemon off;"
+      ],
+      "Image": "nginx:1.27-alpine",
+      "Volumes": {
+        "/data": {}
+      },
+      "WorkingDir": "/",
+      "Entrypoint": [
+        "/docker-entrypoint.sh"
+      ],
+      "Labels": {
+        "com.docker.compose.container-number": "1",
+        "com.docker.compose.oneoff": "False",
+        "com.docker.compose.project": "dockpilot-fixture",
+        "com.docker.compose.service": "app",
+        "dockpilot.fixture": "compose",
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+      },
+      "StopSignal": "SIGQUIT"
+    },
+    "NetworkSettings": {
+      "SandboxID": "",
+      "SandboxKey": "",
+      "Ports": {},
+      "Networks": {
+        "dockpilot-fixture_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": [
+            "app"
+          ],
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "3f58079b7292470b1a36ee5f159fe4eba160a6a807349f243b6bc2df6eb6c294",
+          "EndpointID": "",
+          "Gateway": "",
+          "IPAddress": "",
+          "MacAddress": "",
+          "IPPrefixLen": 0,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": [
+            "dockpilot-fixture-app-1",
+            "app",
+            "f31c350e3aee"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "Id": "85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266",
+    "Created": "2026-12-12T10:31:03.432294573Z",
+    "Path": "/docker-entrypoint.sh",
+    "Args": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 29606,
+      "ExitCode": 0,
+      "Error": "",
+      "StartedAt": "2026-12-12T10:31:09.293171321Z",
+      "FinishedAt": "0001-01-01T00:00:00Z"
+    },
+    "Image": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+    "ResolvConfPath": "/mnt/big_disk/docker/containers/85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266/resolv.conf",
+    "HostnamePath": "/mnt/big_disk/docker/containers/85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266/hostname",
+    "HostsPath": "/mnt/big_disk/docker/containers/85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266/hosts",
+    "LogPath": "/mnt/big_disk/docker/containers/85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266/85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266-json.log",
+    "Name": "/dockpilot-fixture-web",
+    "RestartCount": 0,
+    "Driver": "overlay2",
+    "Platform": "linux",
+    "MountLabel": "",
+    "ProcessLabel": "",
+    "AppArmorProfile": "",
+    "ExecIDs": null,
+    "HostConfig": {
+      "Binds": null,
+      "ContainerIDFile": "",
+      "LogConfig": {
+        "Type": "json-file",
+        "Config": {}
+      },
+      "NetworkMode": "bridge",
+      "PortBindings": {
+        "80/tcp": [
+          {
+            "HostIp": "",
+            "HostPort": "8080"
+          }
+        ]
+      },
+      "RestartPolicy": {
+        "Name": "no",
+        "MaximumRetryCount": 0
+      },
+      "AutoRemove": false,
+      "VolumeDriver": "",
+      "VolumesFrom": null,
+      "ConsoleSize": [
+        0,
+        0
+      ],
+      "CapAdd": null,
+      "CapDrop": null,
+      "CgroupnsMode": "private",
+      "Dns": null,
+      "DnsOptions": null,
+      "DnsSearch": null,
+      "ExtraHosts": null,
+      "GroupAdd": null,
+      "IpcMode": "private",
+      "Cgroup": "",
+      "Links": null,
+      "OomScoreAdj": 0,
+      "PidMode": "",
+      "Privileged": false,
+      "PublishAllPorts": false,
+      "ReadonlyRootfs": false,
+      "SecurityOpt": null,
+      "UTSMode": "",
+      "UsernsMode": "",
+      "ShmSize": 67108864,
+      "Runtime": "runc",
+      "Isolation": "",
+      "CpuShares": 0,
+      "Memory": 0,
+      "NanoCpus": 0,
+      "CgroupParent": "",
+      "BlkioWeight": 0,
+      "BlkioWeightDevice": null,
+      "BlkioDeviceReadBps": null,
+      "BlkioDeviceWriteBps": null,
+      "BlkioDeviceReadIOps": null,
+      "BlkioDeviceWriteIOps": null,
+      "CpuPeriod": 0,
+      "CpuQuota": 0,
+      "CpuRealtimePeriod": 0,
+      "CpuRealtimeRuntime": 0,
+      "CpusetCpus": "",
+      "CpusetMems": "",
+      "Devices": null,
+      "DeviceCgroupRules": null,
+      "DeviceRequests": null,
+      "MemoryReservation": 0,
+      "MemorySwap": 0,
+      "MemorySwappiness": null,
+      "OomKillDisable": null,
+      "PidsLimit": null,
+      "Ulimits": null,
+      "CpuCount": 0,
+      "CpuPercent": 0,
+      "IOMaximumIOps": 0,
+      "IOMaximumBandwidth": 0,
+      "MaskedPaths": [
+        "/proc/acpi",
+        "/proc/asound",
+        "/proc/interrupts",
+        "/proc/kcore",
+        "/proc/keys",
+        "/proc/latency_stats",
+        "/proc/sched_debug",
+        "/proc/scsi",
+        "/proc/timer_list",
+        "/proc/timer_stats",
+        "/sys/devices/virtual/powercap",
+        "/sys/firmware",
+        "/sys/devices/system/cpu/cpu0/thermal_throttle",
+        "/sys/devices/system/cpu/cpu1/thermal_throttle",
+        "/sys/devices/system/cpu/cpu2/thermal_throttle",
+        "/sys/devices/system/cpu/cpu3/thermal_throttle",
+        "/sys/devices/system/cpu/cpu4/thermal_throttle",
+        "/sys/devices/system/cpu/cpu5/thermal_throttle",
+        "/sys/devices/system/cpu/cpu6/thermal_throttle",
+        "/sys/devices/system/cpu/cpu7/thermal_throttle"
+      ],
+      "ReadonlyPaths": [
+        "/proc/bus",
+        "/proc/fs",
+        "/proc/irq",
+        "/proc/sys",
+        "/proc/sysrq-trigger"
+      ]
+    },
+    "GraphDriver": {
+      "Data": {
+        "ID": "85d8abb928ade5b8b2a4f94f8065e9fb94607d1e64ab97be1be5e0f04ba0f266",
+        "LowerDir": "/mnt/big_disk/docker/overlay2/66e98470d956ae81e55b27e41bff32694ea350226079c029c38c5adcd188e49a-init/diff:/mnt/big_disk/docker/overlay2/97acbce5807dbffe27c5eec3e26c5957a8110b56569ba4dd0e6e6d9453f37232/diff:/mnt/big_disk/docker/overlay2/e399560e949b48196fca2b635bcb409da098dc0974ba94334df3ce39a94772f6/diff:/mnt/big_disk/docker/overlay2/4e1db6fe9a60adc92f700f58ba2f21152e45644849faf31d3b215310e874b477/diff:/mnt/big_disk/docker/overlay2/e88d7e42c0540e7b0ed35a41824013c11b592eb11af4f0b1fd65745c19c0a5d7/diff:/mnt/big_disk/docker/overlay2/120481e7778fa9d1e08fad112f9739039055d04fcf993c5bc549b17efe6a5564/diff:/mnt/big_disk/docker/overlay2/a12436fc5a0e6d13b784437fb1011288346ea76b290100ef1504fdfa9c01d634/diff:/mnt/big_disk/docker/overlay2/23add48ec48954301fedcec3a752e7a365887226af8afb1719847174b8bbf5ab/diff:/mnt/big_disk/docker/overlay2/fed30aac972f68c3e1bd1fca14af02e92b852a68820e0414a0a24c647631feb4/diff",
+        "MergedDir": "/mnt/big_disk/docker/overlay2/66e98470d956ae81e55b27e41bff32694ea350226079c029c38c5adcd188e49a/merged",
+        "UpperDir": "/mnt/big_disk/docker/overlay2/66e98470d956ae81e55b27e41bff32694ea350226079c029c38c5adcd188e49a/diff",
+        "WorkDir": "/mnt/big_disk/docker/overlay2/66e98470d956ae81e55b27e41bff32694ea350226079c029c38c5adcd188e49a/work"
+      },
+      "Name": "overlay2"
+    },
+    "Mounts": [],
+    "Config": {
+      "Hostname": "85d8abb928ad",
+      "Domainname": "",
+      "User": "",
+      "AttachStdin": false,
+      "AttachStdout": true,
+      "AttachStderr": true,
+      "ExposedPorts": {
+        "80/tcp": {}
+      },
+      "Tty": false,
+      "OpenStdin": false,
+      "StdinOnce": false,
+      "Env": [
+        "PATH=***",
+        "NGINX_VERSION=***",
+        "PKG_RELEASE=***",
+        "DYNPKG_RELEASE=***",
+        "NJS_VERSION=***",
+        "NJS_RELEASE=***"
+      ],
+      "Cmd": [
+        "nginx",
+        "-g",
+        "daemon off;"
+      ],
+      "Image": "nginx:1.27-alpine",
+      "Volumes": null,
+      "WorkingDir": "/",
+      "Entrypoint": [
+        "/docker-entrypoint.sh"
+      ],
+      "Labels": {
+        "dockpilot.fixture": "standalone",
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+      },
+      "StopSignal": "SIGQUIT"
+    },
+    "NetworkSettings": {
+      "SandboxID": "aefff38220b033b451279a951b168370cfe4cbfffaf10b0e14fe1d2f46f0bdd6",
+      "SandboxKey": "/var/run/docker/netns/aefff38220b0",
+      "Ports": {
+        "80/tcp": [
+          {
+            "HostIp": "0.0.0.0",
+            "HostPort": "8080"
+          },
+          {
+            "HostIp": "::",
+            "HostPort": "8080"
+          }
+        ]
+      },
+      "Networks": {
+        "bridge": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "dc93991aa33c6b8245f9df48520713c3f0e95adfb7270a96e7f1af11d568cf98",
+          "EndpointID": "d2dcb51af8440048d52de6cc0b02ae98f4fea475c82995db4d7629b441c171c0",
+          "Gateway": "172.17.0.1",
+          "IPAddress": "172.17.0.2",
+          "MacAddress": "be:4a:c8:f5:1a:9d",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": null
+        }
+      }
+    }
+  }
+]
