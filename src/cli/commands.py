@@ -1,10 +1,9 @@
 """CLI commands for DockPilot.
 
 All handlers receive parsed argparse.Namespace objects and write to stdout.
-Mirrors the actions available in the GUI panels. Container lookup, `ps`, the
-container actions, container inspect and container prune go through the Docker
-module (`Docker`); logs, stats, images, volumes, networks and their prunes
-still use the old `DockerClient` wrapper until they migrate.
+Mirrors the actions available in the GUI panels. Containers, images, volumes,
+networks, inspect and prune go through the Docker module (`Docker`); logs,
+stats and status still use the old `DockerClient` wrapper until they migrate.
 """
 from __future__ import annotations
 
@@ -21,6 +20,8 @@ from src.docker_client import (
     NotFound,
     RuntimeUnavailable,
     format_ports,
+    format_size,
+    full_reference,
 )
 from src.runtime import socket_address, start_hint
 
@@ -82,14 +83,6 @@ def _act_on_container(ref: str,
         c = docker.container(ref)
         action(docker, c)
     return c
-
-
-def _fmt_size(n: float) -> str:
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if abs(n) < 1024:
-            return f"{n:.1f}{unit}" if unit != "B" else f"{int(n)}{unit}"
-        n /= 1024
-    return f"{n:.1f}PB"
 
 
 def _print_table(headers: list[str], rows: list[list[str]]) -> None:
@@ -201,31 +194,21 @@ def cmd_stats(args) -> None:
     s = StatsWorker._parse(raw)
     print(f"Container:  {c.name}")
     print(f"CPU:        {s['cpu_pct']:.1f}%")
-    print(f"Memory:     {_fmt_size(s['mem_usage'])} / {_fmt_size(s['mem_limit'])}  ({s['mem_pct']:.1f}%)")
-    print(f"Net I/O:    {_fmt_size(s['net_rx'])} rx / {_fmt_size(s['net_tx'])} tx")
-    print(f"Block I/O:  {_fmt_size(s['block_read'])} read / {_fmt_size(s['block_write'])} write")
+    print(f"Memory:     {format_size(s['mem_usage'])} / {format_size(s['mem_limit'])}  ({s['mem_pct']:.1f}%)")
+    print(f"Net I/O:    {format_size(s['net_rx'])} rx / {format_size(s['net_tx'])} tx")
+    print(f"Block I/O:  {format_size(s['block_read'])} read / {format_size(s['block_write'])} write")
 
 
 def cmd_inspect(args) -> None:
     import json
 
-    kind = args.type
-    if kind == "container":
-        with _docker_session() as docker:
+    with _docker_session() as docker:
+        if args.type == "container":
             data = docker.inspect_container(docker.container(args.ref).id)
-    else:
-        from docker.errors import NotFound as SdkNotFound
-
-        client = _client()
-        try:
-            if kind == "image":
-                data = client.inspect_image(args.ref)
-            elif kind == "volume":
-                data = client.inspect_volume(args.ref)
-            else:
-                data = client.inspect_network(args.ref)
-        except SdkNotFound:
-            _fail(f"no such {kind}: {args.ref}")
+        else:
+            inspect = {"image": docker.inspect_image, "volume": docker.inspect_volume,
+                       "network": docker.inspect_network}[args.type]
+            data = inspect(args.ref)
     print(json.dumps(data, indent=2, default=str))
 
 
@@ -234,37 +217,30 @@ def cmd_inspect(args) -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_images(args) -> None:
-    client = _client()
-    images = client.images(all=args.all)
+    with _docker_session() as docker:
+        images = docker.images(all=args.all)
     if not images:
         print("No images.")
         return
-    rows = []
-    for img in images:
-        size = _fmt_size(img.attrs.get("Size", 0))
-        tags = img.tags or ["<none>:<none>"]
-        for tag in tags:
-            rows.append([tag, img.short_id.replace("sha256:", ""), size])
+    rows = [
+        [tag, img.short_id, format_size(img.size)]
+        for img in images
+        for tag in img.tags or ("<none>:<none>",)
+    ]
     _print_table(["REPOSITORY:TAG", "IMAGE ID", "SIZE"], rows)
 
 
 def cmd_pull(args) -> None:
-    client = _client()
-    name, _, tag = args.image.partition(":")
-    tag = tag or "latest"
-    print(f"Pulling {name}:{tag} …")
-    client.pull_image(name, tag=tag)
-    print(f"✓  Pulled {name}:{tag}.")
+    with _docker_session() as docker:
+        reference = full_reference(args.image)
+        print(f"Pulling {reference} …", flush=True)
+        docker.pull_image(reference)
+    print(f"✓  Pulled {reference}.")
 
 
 def cmd_rmi(args) -> None:
-    from docker.errors import NotFound as SdkNotFound
-
-    client = _client()
-    try:
-        client.remove_image(args.ref, force=args.force)
-    except SdkNotFound:
-        _fail(f"no such image: {args.ref}")
+    with _docker_session() as docker:
+        docker.remove_image(args.ref, force=args.force)
     print(f"✓  Removed image '{args.ref}'.")
 
 
@@ -273,22 +249,22 @@ def cmd_rmi(args) -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_volumes(args) -> None:
-    client = _client()
-    volumes = client.volumes()
+    with _docker_session() as docker:
+        volumes = docker.volumes()
     if not volumes:
         print("No volumes.")
         return
-    rows = [[v.name, v.attrs.get("Driver", ""), v.attrs.get("Mountpoint", "")] for v in volumes]
+    rows = [[v.name, v.driver, v.mountpoint] for v in volumes]
     _print_table(["NAME", "DRIVER", "MOUNTPOINT"], rows)
 
 
 def cmd_networks(args) -> None:
-    client = _client()
-    networks = client.networks()
+    with _docker_session() as docker:
+        networks = docker.networks()
     if not networks:
         print("No networks.")
         return
-    rows = [[n.short_id, n.name, n.attrs.get("Driver", ""), n.attrs.get("Scope", "")] for n in networks]
+    rows = [[n.short_id, n.name, n.driver, n.scope] for n in networks]
     _print_table(["NETWORK ID", "NAME", "DRIVER", "SCOPE"], rows)
 
 
@@ -297,34 +273,26 @@ def cmd_networks(args) -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_prune(args) -> None:
-    prune_containers = args.all or args.containers or not (args.images or args.volumes or args.networks)
-    legacy_targets = [name for name, wanted in (("images", args.all or args.images),
-                                                ("volumes", args.all or args.volumes),
-                                                ("networks", args.all or args.networks)) if wanted]
+    named_kinds = args.containers or args.images or args.volumes or args.networks
+    targets = [name for name, wanted in (("containers", args.containers or not named_kinds),
+                                         ("images", args.images),
+                                         ("volumes", args.volumes),
+                                         ("networks", args.networks))
+               if args.all or wanted]
 
     if not args.yes:
-        names = ", ".join((["containers"] if prune_containers else []) + legacy_targets)
-        ans = input(f"Prune unused {names}? [y/N] ").strip().lower()
+        ans = input(f"Prune unused {', '.join(targets)}? [y/N] ").strip().lower()
         if ans != "y":
             print("Aborted.")
             return
 
-    if prune_containers:
-        with _docker_session() as docker:
-            pruned = docker.prune_containers()
-        print(f"✓  Pruned {len(pruned.deleted)} containers ({_fmt_size(pruned.space_reclaimed)} reclaimed).")
-
-    if not legacy_targets:
-        return
-    client = _client()
-    prune_by_name = {"images": client.prune_images, "volumes": client.prune_volumes,
-                     "networks": client.prune_networks}
-    for name in legacy_targets:
-        result = prune_by_name[name]()
-        reclaimed = result.get("SpaceReclaimed", 0) if isinstance(result, dict) else 0
-        deleted = result.get("ImagesDeleted") or result.get("VolumesDeleted") or \
-            result.get("NetworksDeleted") or []
-        print(f"✓  Pruned {len(deleted)} {name} ({_fmt_size(reclaimed)} reclaimed).")
+    with _docker_session() as docker:
+        prune_by_name = {"containers": docker.prune_containers, "images": docker.prune_images,
+                         "volumes": docker.prune_volumes, "networks": docker.prune_networks}
+        for name in targets:
+            pruned = prune_by_name[name]()
+            print(f"✓  Pruned {len(pruned.deleted)} {name} "
+                  f"({format_size(pruned.space_reclaimed)} reclaimed).", flush=True)
 
 
 def cmd_status(args) -> None:

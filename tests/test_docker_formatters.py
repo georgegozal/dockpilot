@@ -1,6 +1,6 @@
 """Display formatters shared by the GUI and the CLI."""
 
-from src.docker_client import PortMapping, format_ports, short_image
+from src.docker_client import PortMapping, format_ports, format_size, short_image
 
 
 def published(host_port, container_port=80, host_ip="0.0.0.0", protocol="tcp"):
@@ -67,3 +67,19 @@ def test_short_image_keeps_a_registry_port_out_of_the_tag():
 def test_short_image_leaves_a_fallback_alone():
     assert short_image("<unknown>") == "<unknown>"
     assert short_image("6769dc3a703c") == "6769dc3a703c"
+
+
+def test_sizes_under_a_kilobyte_are_whole_bytes():
+    assert format_size(512) == "512B"
+    assert format_size(0) == "0B"
+
+
+def test_sizes_are_compact_with_one_decimal():
+    assert format_size(2048) == "2.0KB"
+    assert format_size(48216274) == "46.0MB"
+    assert format_size(int(12.3 * 1024 ** 2)) == "12.3MB"
+    assert format_size(3 * 1024 ** 3) == "3.0GB"
+
+
+def test_huge_sizes_stop_at_petabytes():
+    assert format_size(2 * 1024 ** 5) == "2.0PB"

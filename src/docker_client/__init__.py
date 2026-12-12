@@ -16,8 +16,20 @@ from src.docker_client.errors import (
     NotFound,
     RuntimeUnavailable,
 )
-from src.docker_client.formatters import format_ports, short_image
-from src.docker_client.summaries import ContainerSummary, PortMapping, PruneResult
+from src.docker_client.formatters import (
+    format_ports,
+    format_size,
+    full_reference,
+    short_image,
+)
+from src.docker_client.summaries import (
+    ContainerSummary,
+    ImageSummary,
+    NetworkSummary,
+    PortMapping,
+    PruneResult,
+    VolumeSummary,
+)
 
 __all__ = [
     "ActionFailed",
@@ -26,10 +38,15 @@ __all__ = [
     "Docker",
     "DockerClient",
     "DockerError",
+    "ImageSummary",
+    "NetworkSummary",
     "NotFound",
     "PortMapping",
     "PruneResult",
     "RuntimeUnavailable",
+    "VolumeSummary",
     "format_ports",
+    "format_size",
+    "full_reference",
     "short_image",
 ]

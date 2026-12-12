@@ -11,19 +11,32 @@ class FakeRawAdapter:
 
     ``running=False`` behaves like a Runtime whose daemon can't be reached.
     The fixture lists are public so a test can reshape the world, e.g. drop
-    an image to make it unresolvable. Set ``images_error`` to make the image
+    an image to make it unresolvable; ``intermediate_image_list`` is listed
+    only with ``all``. Set ``images_error`` to make the image
     listing fail with that error. Put an error in ``action_errors`` under an
-    action's name (e.g. "start") to make that action raise it.
+    action's name (e.g. "start") to make that action raise it. Set ``pull_error`` to make a pull fail
+    mid-stream, the way Docker reports it. Names in ``volumes_in_use`` are
+    volumes some container mounts; a network with ``Containers`` is in use
+    (only inspect shows them, as with Docker). IDs in
+    ``networks_removed_after_listing`` are listed but gone by inspect.
+    ``prune_layer_ids`` are layers an image prune reports deleting too.
     """
 
     def __init__(self, running: bool = True):
         self.running = running
         self.container_list = copy.deepcopy(load_fixture("containers"))
         self.image_list = copy.deepcopy(load_fixture("images"))
+        self.intermediate_image_list = []
         self.images_error = None
         self.inspect_list = copy.deepcopy(load_fixture("containers_inspect"))
         self.action_errors = {}
         self.prune_space_reclaimed = 0
+        self.pull_error = None
+        self.volume_list = copy.deepcopy(load_fixture("volumes"))["Volumes"]
+        self.volumes_in_use = set()
+        self.network_list = copy.deepcopy(load_fixture("networks"))
+        self.networks_removed_after_listing = set()
+        self.prune_layer_ids = []
 
     def _check(self):
         if not self.running:
@@ -35,11 +48,11 @@ class FakeRawAdapter:
             return copy.deepcopy(self.container_list)
         return [copy.deepcopy(c) for c in self.container_list if c["State"] == "running"]
 
-    def images(self):
+    def images(self, all=False):
         self._check()
         if self.images_error is not None:
             raise self.images_error
-        return copy.deepcopy(self.image_list)
+        return copy.deepcopy(self.image_list + (self.intermediate_image_list if all else []))
 
     def inspect_container(self, container_id):
         """The recorded details, kept in step with what actions changed."""
@@ -114,6 +127,151 @@ class FakeRawAdapter:
             "ContainersDeleted": [c["Id"] for c in stopped] or None,
             "SpaceReclaimed": self.prune_space_reclaimed if stopped else 0,
         }
+
+    def remove_image(self, ref, force):
+        self._check()
+        self._raise_injected("remove_image")
+        image = self._image(ref)
+        users = [c for c in self.container_list if c["ImageID"] == image["Id"]]
+        if users and not force:
+            raise ActionFailed(
+                f'conflict: unable to remove repository reference "{ref}" (must force) - '
+                f'container {users[0]["Id"][:12]} is using its referenced image '
+                f'{image["Id"][7:19]}'
+            )
+        self.image_list.remove(image)
+
+    def inspect_image(self, ref):
+        self._check()
+        return copy.deepcopy(self._image(ref))
+
+    def pull(self, reference):
+        self._check()
+        self._raise_injected("pull")
+        if self.pull_error is not None:
+            return [{"status": "Pulling from library/redis", "id": "nope"},
+                    {"errorDetail": {"message": self.pull_error}, "error": self.pull_error}]
+        repository, _, digest = reference.partition("@")
+        self.image_list.append({
+            "Id": "sha256:" + format(len(self.image_list), "064x"),
+            "RepoTags": [] if digest else [reference],
+            "RepoDigests": [reference] if digest else [],
+            "Size": 1024, "Created": 1700000000, "ParentId": "", "Labels": None,
+        })
+        return [{"status": "Pulling from library/redis", "id": "latest"},
+                {"status": "Download complete", "progressDetail": {}, "id": "a1b2c3d4e5f6"},
+                {"status": f"Status: Downloaded newer image for {reference}"}]
+
+    def prune_images(self):
+        self._check()
+        self._raise_injected("prune_images")
+        dangling = [i for i in self.image_list
+                    if not [t for t in i.get("RepoTags") or [] if t != "<none>:<none>"]]
+        for image in dangling:
+            self.image_list.remove(image)
+        layers = self.prune_layer_ids if dangling else []
+        return {
+            "ImagesDeleted": [{"Deleted": i} for i in [d["Id"] for d in dangling] + layers] or None,
+            "SpaceReclaimed": sum(i["Size"] for i in dangling),
+        }
+
+    def volumes(self):
+        self._check()
+        return {"Volumes": copy.deepcopy(self.volume_list), "Warnings": None}
+
+    def create_volume(self, name, driver):
+        self._check()
+        if driver != "local":
+            raise NotFound(f'error looking up volume plugin {driver}: plugin "{driver}" not found')
+        volume = {"CreatedAt": "2026-12-12T12:00:00+01:00", "Driver": driver, "Labels": None,
+                  "Mountpoint": f"/var/lib/docker/volumes/{name}/_data", "Name": name,
+                  "Options": None, "Scope": "local"}
+        self.volume_list.append(volume)
+        return copy.deepcopy(volume)
+
+    def remove_volume(self, name, force):
+        self._check()
+        volume = self._volume(name)
+        if name in self.volumes_in_use:
+            raise ActionFailed(f"remove {name}: volume is in use - [{self.container_list[0]['Id']}]")
+        self.volume_list.remove(volume)
+
+    def inspect_volume(self, name):
+        self._check()
+        return copy.deepcopy(self._volume(name))
+
+    def prune_volumes(self):
+        self._check()
+        self._raise_injected("prune_volumes")
+        unused = [v for v in self.volume_list if v["Name"] not in self.volumes_in_use]
+        for v in unused:
+            self.volume_list.remove(v)
+        return {"VolumesDeleted": [v["Name"] for v in unused] or None,
+                "SpaceReclaimed": self.prune_space_reclaimed if unused else 0}
+
+    def networks(self):
+        self._check()
+        # Docker's listing leaves every network's Containers empty.
+        return [{**copy.deepcopy(n), "Containers": {}} for n in self.network_list]
+
+    def create_network(self, name, driver):
+        self._check()
+        if driver != "bridge":
+            raise NotFound(f'plugin "{driver}" not found')
+        network_id = format(len(self.network_list) + 1, "064x")
+        self.network_list.append({
+            "Name": name, "Id": network_id, "Scope": "local", "Driver": driver,
+            "IPAM": {"Driver": "default", "Options": None,
+                     "Config": [{"Subnet": "172.30.0.0/16", "Gateway": "172.30.0.1"}]},
+            "Containers": {}, "Labels": {},
+        })
+        return {"Id": network_id, "Warning": ""}
+
+    def remove_network(self, ref):
+        self._check()
+        network = self._network(ref)
+        if network.get("Containers"):
+            raise ActionFailed(f"error while removing network: network {network['Name']} id "
+                               f"{network['Id']} has active endpoints")
+        self.network_list.remove(network)
+
+    def inspect_network(self, ref):
+        self._check()
+        network = self._network(ref)
+        if network["Id"] in self.networks_removed_after_listing:
+            raise NotFound(f"network {ref} not found")
+        return copy.deepcopy(network)
+
+    def prune_networks(self):
+        self._check()
+        self._raise_injected("prune_networks")
+        unused = [n for n in self.network_list if not n.get("Containers")]
+        for n in unused:
+            self.network_list.remove(n)
+        return {"NetworksDeleted": [n["Name"] for n in unused] or None}
+
+    def _network(self, ref):
+        """Docker's network lookup: a name, an ID or an ID prefix."""
+        for n in self.network_list:
+            if ref == n["Name"] or n["Id"].startswith(ref):
+                return n
+        raise NotFound(f"network {ref} not found")
+
+    def _volume(self, name):
+        for v in self.volume_list:
+            if v["Name"] == name:
+                return v
+        raise NotFound(f"get {name}: no such volume")
+
+    def _image(self, ref):
+        """Docker's image lookup: a tag (``:latest`` implied), an ID or an ID prefix."""
+        tag = ref if ":" in ref.rsplit("/", 1)[-1] else f"{ref}:latest"
+        for image in self.image_list:
+            hex_id = image["Id"].removeprefix("sha256:")
+            if tag in (image.get("RepoTags") or []) or ref == image["Id"] \
+                    or (len(ref) >= 4 and hex_id.startswith(ref.removeprefix("sha256:"))):
+                return image
+        raise NotFound(f"No such image: {tag}")
 
     def _raise_injected(self, action):
         if action in self.action_errors:
