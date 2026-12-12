@@ -4,10 +4,12 @@ import os
 # Ensure src is importable
 sys.path.insert(0, os.path.dirname(__file__))
 
-# Point docker CLI (and subprocesses) at Colima's socket if it exists
-_colima_sock = os.path.expanduser("~/.colima/default/docker.sock")
-if os.path.exists(_colima_sock) and "DOCKER_HOST" not in os.environ:
-    os.environ["DOCKER_HOST"] = f"unix://{_colima_sock}"
+# Point docker CLI (and subprocesses) at the Runtime's socket, e.g. Colima's
+from src.runtime import socket_address  # noqa: E402
+
+_socket = socket_address()
+if _socket:
+    os.environ["DOCKER_HOST"] = _socket
 
 def _headless():
     """Start Colima in the background without launching the GUI (macOS only)."""
@@ -43,7 +45,7 @@ def _stop():
     if sys.platform != "darwin":
         print("Stop mode (-s) requires Colima and is only supported on macOS.", file=sys.stderr)
         sys.exit(1)
-    from src.workers.colima_worker import colima_installed, colima_running, _colima_bin
+    from src.runtime import colima_bin as _colima_bin, colima_installed, colima_running
     import subprocess
 
     if not colima_installed():

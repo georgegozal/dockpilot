@@ -7,10 +7,12 @@ DockerClient wrapper.
 from __future__ import annotations
 
 import sys
+from typing import NoReturn
 
 import docker.errors
 
-from src.docker_client import DockerClient
+from src.docker_client import Docker, DockerClient, RuntimeUnavailable, format_ports
+from src.runtime import socket_address
 
 RESTART_POLICIES = ("no", "always", "unless-stopped", "on-failure")
 
@@ -27,6 +29,19 @@ def _client() -> DockerClient:
             print("  Start it with: dockpilot -d", file=sys.stderr)
         sys.exit(1)
     return client
+
+
+def _docker() -> Docker:
+    return Docker(socket_address())
+
+
+def _runtime_not_running() -> NoReturn:
+    print("dockpilot: Runtime not running.", file=sys.stderr)
+    if sys.platform == "darwin":
+        print("  Start Colima with: colima start  (or: dockpilot -d)", file=sys.stderr)
+    else:
+        print("  Start the Docker service, e.g.: sudo systemctl start docker", file=sys.stderr)
+    sys.exit(1)
 
 
 def resolve_container(client: DockerClient, ref: str):
@@ -51,30 +66,6 @@ def resolve_container(client: DockerClient, ref: str):
     sys.exit(1)
 
 
-def _image_name(c) -> str:
-    try:
-        img = c.image
-        return img.tags[0] if img.tags else img.short_id
-    except docker.errors.APIError:
-        raw = c.attrs.get("Config", {}).get("Image") or c.attrs.get("Image", "")
-        return raw or "<unknown>"
-
-
-def _fmt_ports(ports: dict) -> str:
-    if not ports:
-        return ""
-    parts = []
-    for container_port, host_bindings in ports.items():
-        if host_bindings:
-            for b in host_bindings:
-                host_ip = b.get("HostIp", "0.0.0.0")
-                host_port = b.get("HostPort", "?")
-                parts.append(f"{host_ip}:{host_port}->{container_port}")
-        else:
-            parts.append(container_port)
-    return "  ".join(parts[:3]) + ("…" if len(parts) > 3 else "")
-
-
 def _fmt_size(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if abs(n) < 1024:
@@ -90,7 +81,7 @@ def _print_table(headers: list[str], rows: list[list[str]]) -> None:
     ]
 
     def fmt_row(cells):
-        return "  ".join(str(c).ljust(w) for c, w in zip(cells, widths))
+        return "  ".join(str(c).ljust(w) for c, w in zip(cells, widths)).rstrip()
 
     print(fmt_row(headers))
     for row in rows:
@@ -102,8 +93,10 @@ def _print_table(headers: list[str], rows: list[list[str]]) -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_ps(args) -> None:
-    client = _client()
-    containers = client.containers(all=args.all)
+    try:
+        containers = _docker().containers(all=args.all)
+    except RuntimeUnavailable:
+        _runtime_not_running()
     if not containers:
         if args.all:
             print("No containers.")
@@ -111,7 +104,7 @@ def cmd_ps(args) -> None:
             print("No running containers.  Use -a/--all to include stopped ones.")
         return
     rows = [
-        [c.short_id, c.name, c.status, _image_name(c), _fmt_ports(c.ports)]
+        [c.short_id, c.name, c.state, c.image, format_ports(c.ports)]
         for c in containers
     ]
     _print_table(["CONTAINER ID", "NAME", "STATUS", "IMAGE", "PORTS"], rows)
@@ -336,7 +329,7 @@ def cmd_status(args) -> None:
         print("Docker daemon:  not reachable")
 
     if sys.platform == "darwin":
-        from src.workers.colima_worker import colima_installed, colima_running
+        from src.runtime import colima_installed, colima_running
         if not colima_installed():
             print("Colima:         not installed")
         elif colima_running():

@@ -68,10 +68,12 @@ Use prefixes like the existing history:
 
 ## Code layout
 
-- **`src/docker_client.py`**, **`src/workers/`** — Docker SDK and background work (minimal Qt).
+- **`src/docker_client/`** — the Docker module: talks to the Runtime's daemon and returns structured summaries (Qt-free).
+- **`src/runtime.py`** — Runtime code: socket discovery and Colima checks (Qt-free).
+- **`src/workers/`** — background work (minimal Qt).
 - **`src/cli/`** — terminal subcommands (`dockpilot ps`, etc.).
 - **`src/ui/`** — PyQt6 panels and dialogs.
-- **`main.py`** — entry point, CLI flags, `DOCKER_HOST` setup.
+- **`main.py`** — entry point, CLI flags, `DOCKER_HOST` setup (from `src/runtime.py`).
 
 ## License
 
