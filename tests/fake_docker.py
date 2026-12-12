@@ -3,6 +3,7 @@
 import copy
 
 from src.docker_client import ActionFailed, NotFound, RuntimeUnavailable
+from src.docker_client.streams import close_if_closable
 from tests.conftest import load_fixture
 
 
@@ -37,10 +38,22 @@ class FakeRawAdapter:
         self.network_list = copy.deepcopy(load_fixture("networks"))
         self.networks_removed_after_listing = set()
         self.prune_layer_ids = []
+        recorded_stats = load_fixture("stats")
+        recorded_logs = load_fixture("logs")
+        self.lines_by_id = {self._id_named(recorded_logs["container"]): recorded_logs["lines"]}
+        self.log_chunks = None
+        self.log_requests = []
+        self.open_streams = 0
+        self.stats_by_id = {self._id_named(recorded_stats["container"]):
+                            copy.deepcopy(recorded_stats["stats"])}
 
     def _check(self):
         if not self.running:
             raise RuntimeUnavailable("Cannot connect to the Docker daemon")
+
+    def version(self):
+        self._check()
+        return load_fixture("version")
 
     def containers(self, all: bool):
         self._check()
@@ -128,6 +141,26 @@ class FakeRawAdapter:
             "SpaceReclaimed": self.prune_space_reclaimed if stopped else 0,
         }
 
+    def logs(self, container_id, tail, follow, timestamps):
+        """The recorded log, a line a chunk; any other container has none.
+        A test can set ``log_chunks`` to any chunk iterable instead."""
+        self._check()
+        self._container(container_id)
+        self.log_requests.append((container_id, tail, follow, timestamps))
+        chunks = self.log_chunks
+        if chunks is None:
+            lines = self.lines_by_id.get(container_id, [])
+            shown = lines if tail is None else lines[max(len(lines) - tail, 0):]
+            chunks = [f"{line}\n".encode() for line in shown]
+        return _FakeStream(self, chunks)
+
+    def stats(self, container_id):
+        """The recorded reading for the container it was recorded from; any
+        other container reads as a stopped one does."""
+        self._check()
+        self._container(container_id)
+        return copy.deepcopy(self.stats_by_id.get(container_id, _STOPPED_STATS))
+
     def remove_image(self, ref, force):
         self._check()
         self._raise_injected("remove_image")
@@ -149,8 +182,14 @@ class FakeRawAdapter:
         self._check()
         self._raise_injected("pull")
         if self.pull_error is not None:
-            return [{"status": "Pulling from library/redis", "id": "nope"},
-                    {"errorDetail": {"message": self.pull_error}, "error": self.pull_error}]
+            return _FakeStream(self, [
+                {"status": "Pulling from library/redis", "id": "nope"},
+                {"errorDetail": {"message": self.pull_error}, "error": self.pull_error}])
+        recorded = load_fixture("pull_progress")
+        events = recorded["events"] if reference == recorded["image"] else [
+            {"status": "Pulling from library/redis", "id": "latest"},
+            {"status": "Download complete", "progressDetail": {}, "id": "a1b2c3d4e5f6"},
+            {"status": f"Status: Downloaded newer image for {reference}"}]
         repository, _, digest = reference.partition("@")
         self.image_list.append({
             "Id": "sha256:" + format(len(self.image_list), "064x"),
@@ -158,9 +197,7 @@ class FakeRawAdapter:
             "RepoDigests": [reference] if digest else [],
             "Size": 1024, "Created": 1700000000, "ParentId": "", "Labels": None,
         })
-        return [{"status": "Pulling from library/redis", "id": "latest"},
-                {"status": "Download complete", "progressDetail": {}, "id": "a1b2c3d4e5f6"},
-                {"status": f"Status: Downloaded newer image for {reference}"}]
+        return _FakeStream(self, copy.deepcopy(events))
 
     def prune_images(self):
         self._check()
@@ -285,6 +322,9 @@ class FakeRawAdapter:
         container["State"] = state
         container["Status"] = status
 
+    def _id_named(self, name):
+        return next(c["Id"] for c in self.container_list if c["Names"] == [f"/{name}"])
+
     def _container(self, container_id):
         for c in self.container_list:
             if c["Id"] == container_id:
@@ -296,3 +336,37 @@ class FakeRawAdapter:
             if d["Id"] == container_id:
                 return d
         raise NotFound(f"No such container: {container_id}")
+
+
+class _FakeStream:
+    """A streamed answer holding a connection: ``open_streams`` counts it
+    until it's closed."""
+
+    def __init__(self, adapter, chunks):
+        self._adapter = adapter
+        self._chunks = chunks
+        self._iter = iter(chunks)
+        self._open = True
+        adapter.open_streams += 1
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._iter)
+
+    def close(self):
+        if self._open:
+            self._open = False
+            self._adapter.open_streams -= 1
+            close_if_closable(self._chunks)
+
+
+# What Docker reports for a container that isn't running.
+_STOPPED_STATS = {
+    "read": "0001-01-01T00:00:00Z",
+    "cpu_stats": {"cpu_usage": {"total_usage": 0}, "throttling_data": {}},
+    "precpu_stats": {"cpu_usage": {"total_usage": 0}, "throttling_data": {}},
+    "memory_stats": {}, "blkio_stats": {"io_service_bytes_recursive": None},
+    "pids_stats": {}, "num_procs": 0, "storage_stats": {},
+}

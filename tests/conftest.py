@@ -23,19 +23,7 @@ def cli_adapter(monkeypatch):
 
     fake = FakeRawAdapter()
     monkeypatch.setattr("src.docker_client.client.SdkRawAdapter", lambda socket_address: fake)
-    # The old wrapper would talk to whatever real daemon this machine runs.
-    monkeypatch.setattr("src.cli.commands.DockerClient", _NoRealDocker)
     return fake
-
-
-class _NoRealDocker:
-    """Stands in for the old DockerClient as one that can't reach a daemon,
-    so a CLI test can never touch the machine's real Docker."""
-
-    is_connected = False
-
-    def __getattr__(self, name):
-        raise AssertionError(f"CLI test used the old DockerClient ({name})")
 
 
 @pytest.fixture

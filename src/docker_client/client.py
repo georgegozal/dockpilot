@@ -13,12 +13,15 @@ from contextlib import contextmanager
 from src.docker_client.adapter import RawAdapter, SdkRawAdapter
 from src.docker_client.errors import ActionFailed, AmbiguousReference, NotFound
 from src.docker_client.formatters import full_reference
+from src.docker_client.streams import LogStream, close_if_closable
 from src.docker_client.summaries import (
     ContainerSummary,
     ImageSummary,
     NetworkSummary,
     PortMapping,
     PruneResult,
+    PullProgress,
+    StatsSnapshot,
     VolumeSummary,
 )
 
@@ -33,6 +36,16 @@ class Docker:
         the standard Docker environment (``DOCKER_HOST`` or the default socket).
         """
         self._raw = adapter if adapter is not None else SdkRawAdapter(socket_address)
+
+    def engine_version(self) -> str:
+        """The Docker Engine's version, e.g. ``29.10.2``; empty if Docker
+        doesn't say. Raises RuntimeUnavailable when the daemon can't be reached.
+        """
+        raw = self._raw.version()
+        for component in raw.get("Components") or ():
+            if component.get("Name") == "Engine":
+                return component.get("Version") or ""
+        return raw.get("Version") or ""
 
     def containers(self, all: bool = True) -> list[ContainerSummary]:
         """Every container (or only running ones), as summaries.
@@ -112,6 +125,21 @@ class Docker:
         """Remove every stopped container."""
         return _prune_result(self._raw.prune_containers(), "ContainersDeleted")
 
+    def logs(self, container_id: str, tail: int | None = None, follow: bool = False,
+             timestamps: bool = True) -> LogStream:
+        """The container's log as text lines: the last ``tail`` lines (every
+        line for ``None``), then, with ``follow``, new lines as they come
+        until the stream is closed.
+
+        Raises NotFound for an unknown container.
+        """
+        return LogStream(self._raw.logs(container_id, tail, follow, timestamps))
+
+    def stats(self, container_id: str) -> StatsSnapshot:
+        """One reading of the container's CPU, memory, network and block I/O.
+        A container that isn't running reads as all zeros."""
+        return _stats_snapshot(self._raw.stats(container_id))
+
     # -- Images ---------------------------------------------------------------
 
     def images(self, all: bool = False) -> list[ImageSummary]:
@@ -139,10 +167,32 @@ class Docker:
         Raises ActionFailed when Docker reports the pull failing.
         """
         reference = full_reference(reference)
-        for event in self._raw.pull(reference):
-            if event.get("error"):
-                raise ActionFailed(event["error"])
+        for _ in self.pull(reference):
+            pass
         return reference
+
+    def pull(self, reference: str) -> Iterator[PullProgress]:
+        """Pull ``reference`` (``:latest`` implied), yielding each step as
+        Docker reports it. The pull happens as the steps are consumed.
+
+        Raises ActionFailed when Docker reports the pull failing, after the
+        steps before the failure.
+        """
+        events = self._raw.pull(full_reference(reference))
+        try:
+            for event in events:
+                if event.get("error"):
+                    raise ActionFailed(event["error"])
+                detail = event.get("progressDetail") or {}
+                yield PullProgress(
+                    status=event.get("status") or "",
+                    layer=event.get("id") or None,
+                    current=detail.get("current"),
+                    total=detail.get("total"),
+                )
+        finally:
+            # Also when the caller stops early: don't hold the connection.
+            close_if_closable(events)
 
     def prune_images(self) -> PruneResult:
         """Remove every dangling (untagged, unused) image. ``deleted`` holds
@@ -277,6 +327,41 @@ def _parse_memory_limit(limit: str) -> int:
             "recreate the container without one"
         )
     return limit_bytes
+
+
+def _stats_snapshot(raw: dict) -> StatsSnapshot:
+    cpu = raw.get("cpu_stats") or {}
+    precpu = raw.get("precpu_stats") or {}
+    cpu_delta = ((cpu.get("cpu_usage") or {}).get("total_usage") or 0) \
+        - ((precpu.get("cpu_usage") or {}).get("total_usage") or 0)
+    system_delta = (cpu.get("system_cpu_usage") or 0) - (precpu.get("system_cpu_usage") or 0)
+    cpus = cpu.get("online_cpus") \
+        or len((cpu.get("cpu_usage") or {}).get("percpu_usage") or [None])
+    cpu_percent = cpu_delta / system_delta * cpus * 100.0 if system_delta > 0 else 0.0
+
+    memory = raw.get("memory_stats") or {}
+    # cgroup v1 counts page cache as usage; v2 reports no "cache".
+    memory_used = (memory.get("usage") or 0) - ((memory.get("stats") or {}).get("cache") or 0)
+    memory_limit = memory.get("limit") or 0
+    memory_percent = memory_used / memory_limit * 100.0 if memory_limit else 0.0
+
+    interfaces = (raw.get("networks") or {}).values()
+    block_io = {"read": 0, "write": 0}
+    for entry in (raw.get("blkio_stats") or {}).get("io_service_bytes_recursive") or ():
+        op = (entry.get("op") or "").lower()  # "Read" on cgroup v1, "read" on v2
+        if op in block_io:
+            block_io[op] += entry.get("value") or 0
+
+    return StatsSnapshot(
+        cpu_percent=cpu_percent,
+        memory_used=memory_used,
+        memory_limit=memory_limit,
+        memory_percent=memory_percent,
+        net_rx=sum(i.get("rx_bytes") or 0 for i in interfaces),
+        net_tx=sum(i.get("tx_bytes") or 0 for i in interfaces),
+        block_read=block_io["read"],
+        block_write=block_io["write"],
+    )
 
 
 def _container_summary(raw: dict, tags_by_image_id: dict[str, list[str]]) -> ContainerSummary:

@@ -7,9 +7,12 @@ recorded fixtures. Adapters raise only the module's own error kinds.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Protocol
 
 from src.docker_client.errors import ActionFailed, NotFound, RuntimeUnavailable
+from src.docker_client.streams import close_if_closable
 
 # How long to wait on the daemon before calling the Runtime unavailable. The
 # SDK's own default (60 s) makes a hung daemon look like a frozen app.
@@ -17,6 +20,9 @@ TIMEOUT_SECONDS = 15
 
 
 class RawAdapter(Protocol):
+    def version(self) -> dict:
+        """``GET /version``."""
+
     def containers(self, all: bool) -> list[dict]:
         """``GET /containers/json``."""
 
@@ -50,15 +56,27 @@ class RawAdapter(Protocol):
     def prune_containers(self) -> dict:
         """``POST /containers/prune``."""
 
+    def logs(self, container_id: str, tail: int | None, follow: bool,
+             timestamps: bool) -> Iterator[bytes]:
+        """``GET /containers/{id}/logs?stdout&stderr&tail=…&follow=…``: the
+        log's bytes, stdout and stderr together, in chunks that need not end
+        on a line. ``tail=None`` means every line. Has ``close()``, which may
+        be called from another thread and ends a followed log."""
+
+    def stats(self, container_id: str) -> dict:
+        """``GET /containers/{id}/stats?stream=false``: one reading, with the
+        previous one under ``precpu_stats``."""
+
     def remove_image(self, ref: str, force: bool) -> None:
         """``DELETE /images/{ref}?force=…``."""
 
     def inspect_image(self, ref: str) -> dict:
         """``GET /images/{ref}/json``."""
 
-    def pull(self, reference: str) -> list[dict]:
-        """``POST /images/create?fromImage=…``: every progress event, decoded.
-        A failure partway arrives as an event with an ``error`` key."""
+    def pull(self, reference: str) -> Iterator[dict]:
+        """``POST /images/create?fromImage=…``: each progress event, decoded,
+        as Docker streams it. A failure partway arrives as an event with an
+        ``error`` key."""
 
     def prune_images(self) -> dict:
         """``POST /images/prune`` (dangling images only)."""
@@ -105,6 +123,9 @@ class SdkRawAdapter:
         self._socket_address = socket_address
         self._api = None
 
+    def version(self) -> dict:
+        return self._call(lambda api: api.version())
+
     def containers(self, all: bool) -> list[dict]:
         return self._call(lambda api: api.containers(all=all))
 
@@ -138,15 +159,23 @@ class SdkRawAdapter:
     def prune_containers(self) -> dict:
         return self._call(lambda api: api.prune_containers())
 
+    def logs(self, container_id: str, tail: int | None, follow: bool,
+             timestamps: bool) -> Iterator[bytes]:
+        return self._stream(lambda api: api.logs(
+            container_id, stdout=True, stderr=True, stream=True, follow=follow,
+            timestamps=timestamps, tail="all" if tail is None else tail))
+
+    def stats(self, container_id: str) -> dict:
+        return self._call(lambda api: api.stats(container_id, stream=False))
+
     def remove_image(self, ref: str, force: bool) -> None:
         self._call(lambda api: api.remove_image(ref, force=force))
 
     def inspect_image(self, ref: str) -> dict:
         return self._call(lambda api: api.inspect_image(ref))
 
-    def pull(self, reference: str) -> list[dict]:
-        # Consumed here, so a connection dropping mid-stream maps like any call.
-        return self._call(lambda api: list(api.pull(reference, stream=True, decode=True)))
+    def pull(self, reference: str) -> Iterator[dict]:
+        return self._stream(lambda api: api.pull(reference, stream=True, decode=True))
 
     def prune_images(self) -> dict:
         return self._call(lambda api: api.prune_images())
@@ -206,20 +235,54 @@ class SdkRawAdapter:
                 raise RuntimeUnavailable(str(e)) from e
         return self._api
 
-    def _call(self, fn):
-        import docker.errors
-        import requests.exceptions
+    def _stream(self, fn) -> _MappedStream:
+        """``fn``'s stream, with errors while reading it mapped like a call's."""
+        return _MappedStream(self._call(fn))
 
+    def _call(self, fn):
         api = self._client()
-        try:
+        with _mapped_errors():
             return fn(api)
-        except docker.errors.NotFound as e:
-            raise NotFound(_explanation(e)) from e
-        except docker.errors.APIError as e:
-            raise ActionFailed(_explanation(e)) from e
-        except (requests.exceptions.RequestException, docker.errors.DockerException) as e:
-            # Refused, missing socket, or a hung daemon timing out.
-            raise RuntimeUnavailable(str(e)) from e
+
+
+@contextmanager
+def _mapped_errors() -> Iterator[None]:
+    """The SDK's errors as the module's own kinds."""
+    import docker.errors
+    import requests.exceptions
+
+    try:
+        yield
+    except docker.errors.NotFound as e:
+        raise NotFound(_explanation(e)) from e
+    except docker.errors.APIError as e:
+        raise ActionFailed(_explanation(e)) from e
+    except (requests.exceptions.RequestException, docker.errors.DockerException) as e:
+        # Refused, missing socket, or a hung daemon timing out.
+        raise RuntimeUnavailable(str(e)) from e
+
+
+class _MappedStream:
+    """An SDK stream whose reads raise only the module's error kinds.
+
+    ``close`` releases the connection. For a log stream (the SDK's
+    ``CancellableStream``) it may be called from another thread mid-read;
+    pull's stream is a plain generator, so close it from the reading thread.
+    """
+
+    def __init__(self, stream):
+        self._raw_stream = stream
+        self._iterator = iter(stream)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        with _mapped_errors():
+            return next(self._iterator)
+
+    def close(self) -> None:
+        close_if_closable(self._raw_stream)
 
 
 def _explanation(e) -> str:

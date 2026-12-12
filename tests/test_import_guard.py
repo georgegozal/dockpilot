@@ -1,9 +1,11 @@
-"""The Docker module and the CLI stay Qt-free."""
+"""The Docker module and the whole CLI stay Qt-free."""
 
 import subprocess
 import sys
 import textwrap
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,14 +49,48 @@ def test_importing_the_docker_module_does_not_load_qt():
     assert qt_imports_attempted_by("import src.docker_client") == []
 
 
-def test_cli_container_listing_does_not_load_qt():
-    code = """
+def test_importing_the_cli_does_not_load_qt():
+    assert qt_imports_attempted_by("""
+        import src.cli.app
+        import src.cli.commands
+    """) == []
+
+
+@pytest.mark.parametrize("argv", [
+    ["ps", "-a"],
+    ["stats", "web"],
+    ["logs", "web", "--tail", "5"],
+    ["pull", "hello-world"],
+    ["inspect", "web"],
+    ["status"],
+], ids=lambda argv: argv[0])
+def test_running_a_cli_command_does_not_load_qt(argv):
+    code = f"""
         from src.cli.app import cli_main
         import src.docker_client.client as client
         from tests.fake_docker import FakeRawAdapter
 
         client.SdkRawAdapter = lambda socket_address: FakeRawAdapter()
-        cli_main(["ps", "-a"])
+        cli_main({argv!r})
+    """
+
+    assert qt_imports_attempted_by(code) == []
+
+
+def test_the_guard_catches_a_qt_import_through_the_workers():
+    assert qt_imports_attempted_by("import src.workers.stats_worker") != []
+
+
+def test_the_dockpilot_entry_point_runs_a_cli_command_without_qt():
+    code = """
+        import sys
+        import src.docker_client.client as client
+        from tests.fake_docker import FakeRawAdapter
+
+        client.SdkRawAdapter = lambda socket_address: FakeRawAdapter()
+        sys.argv = ["dockpilot", "stats", "web"]
+        import main
+        main.main()
     """
 
     assert qt_imports_attempted_by(code) == []

@@ -1,9 +1,8 @@
 """CLI commands for DockPilot.
 
 All handlers receive parsed argparse.Namespace objects and write to stdout.
-Mirrors the actions available in the GUI panels. Containers, images, volumes,
-networks, inspect and prune go through the Docker module (`Docker`); logs,
-stats and status still use the old `DockerClient` wrapper until they migrate.
+Mirrors the actions available in the GUI panels. Everything goes through the
+Docker module (`Docker`); nothing here loads the GUI toolkit.
 """
 from __future__ import annotations
 
@@ -16,7 +15,7 @@ from src.docker_client import (
     ActionFailed,
     ContainerSummary,
     Docker,
-    DockerClient,
+    DockerError,
     NotFound,
     RuntimeUnavailable,
     format_ports,
@@ -31,13 +30,6 @@ RESTART_POLICIES = ("no", "always", "unless-stopped", "on-failure")
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
-
-def _client() -> DockerClient:
-    client = DockerClient()
-    if not client.is_connected:
-        _runtime_not_running()
-    return client
-
 
 def _docker() -> Docker:
     return Docker(socket_address())
@@ -167,36 +159,28 @@ def cmd_mem(args) -> None:
 
 
 def cmd_logs(args) -> None:
-    c = _find_container(args.ref)
-    client = _client()
-    timestamps = not args.no_timestamps
-    if args.follow:
-        try:
-            for chunk in client.container_logs(c.id, tail=args.tail, stream=True,
-                                               follow=True, timestamps=timestamps):
-                sys.stdout.write(chunk.decode(errors="replace") if isinstance(chunk, bytes) else str(chunk))
-        except KeyboardInterrupt:
-            pass
-    else:
-        data = client.container_logs(c.id, tail=args.tail, stream=False,
-                                     follow=False, timestamps=timestamps)
-        sys.stdout.write(data.decode(errors="replace") if isinstance(data, bytes) else str(data))
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        with docker.logs(c.id, tail=args.tail, follow=args.follow,
+                         timestamps=not args.no_timestamps) as lines:
+            try:
+                for line in lines:
+                    print(line, flush=args.follow)
+            except KeyboardInterrupt:
+                pass
 
 
 def cmd_stats(args) -> None:
-    c = _find_container(args.ref)
-    if not c.running:
-        _fail(f"container '{c.name}' is not running.")
-    raw = _client().container_stats(c.id, stream=False)
-    # Still loads PyQt; parsing moves into the Docker module with the stats slice.
-    from src.workers.stats_worker import StatsWorker
-
-    s = StatsWorker._parse(raw)
+    with _docker_session() as docker:
+        c = docker.container(args.ref)
+        if not c.running:
+            _fail(f"container '{c.name}' is not running.")
+        s = docker.stats(c.id)
     print(f"Container:  {c.name}")
-    print(f"CPU:        {s['cpu_pct']:.1f}%")
-    print(f"Memory:     {format_size(s['mem_usage'])} / {format_size(s['mem_limit'])}  ({s['mem_pct']:.1f}%)")
-    print(f"Net I/O:    {format_size(s['net_rx'])} rx / {format_size(s['net_tx'])} tx")
-    print(f"Block I/O:  {format_size(s['block_read'])} read / {format_size(s['block_write'])} write")
+    print(f"CPU:        {s.cpu_percent:.1f}%")
+    print(f"Memory:     {format_size(s.memory_used)} / {format_size(s.memory_limit)}  ({s.memory_percent:.1f}%)")
+    print(f"Net I/O:    {format_size(s.net_rx)} rx / {format_size(s.net_tx)} tx")
+    print(f"Block I/O:  {format_size(s.block_read)} read / {format_size(s.block_write)} write")
 
 
 def cmd_inspect(args) -> None:
@@ -295,13 +279,12 @@ def cmd_prune(args) -> None:
 
 
 def cmd_status(args) -> None:
-    client = DockerClient()
-    if client.is_connected:
-        version = client.version() or {}
-        engine = version.get("Components", [{}])[0].get("Version", "")
-        print(f"Docker daemon:  connected{f' (Docker {engine})' if engine else ''}")
-    else:
+    try:
+        engine = _docker().engine_version()
+    except DockerError:
         print("Docker daemon:  not reachable")
+    else:
+        print(f"Docker daemon:  connected{f' (Docker {engine})' if engine else ''}")
 
     if sys.platform == "darwin":
         from src.runtime import colima_installed, colima_running

@@ -180,11 +180,3 @@ def test_mem_help_does_not_promise_that_zero_removes_the_limit(run_cli):
 
     assert "removes" not in out
 
-
-@pytest.mark.parametrize("command", ["logs", "stats"])
-def test_commands_still_on_the_old_client_report_the_runtime_down_the_same_way(
-        cli_adapter, run_cli, command):
-    code, out, err = run_cli([command, "web"])
-
-    assert (code, out) == (1, "")
-    assert err.startswith("dockpilot: Runtime not running.")
