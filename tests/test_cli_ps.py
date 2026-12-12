@@ -82,3 +82,13 @@ def test_runtime_down_hint_fits_the_platform(adapter, capsys, monkeypatch, platf
     _, _, err = run(["ps"], capsys)
 
     assert hint in err
+
+
+def test_runtime_down_hint_does_not_call_docker_a_service(adapter, capsys, monkeypatch):
+    """GLOSSARY: a Service is a role within a Compose project, not dockerd."""
+    adapter.running = False
+    monkeypatch.setattr("sys.platform", "linux")
+
+    _, _, err = run(["ps"], capsys)
+
+    assert "service" not in err.lower()

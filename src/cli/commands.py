@@ -1,8 +1,9 @@
 """CLI commands for DockPilot.
 
 All handlers receive parsed argparse.Namespace objects and write to stdout.
-Mirrors the actions available in the GUI panels, driven through the same
-DockerClient wrapper.
+Mirrors the actions available in the GUI panels. `ps` renders summaries from
+the Docker module (`Docker`); the other commands still go through the old
+`DockerClient` wrapper until they migrate.
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from typing import NoReturn
 import docker.errors
 
 from src.docker_client import Docker, DockerClient, RuntimeUnavailable, format_ports
-from src.runtime import socket_address
+from src.runtime import socket_address, start_hint
 
 RESTART_POLICIES = ("no", "always", "unless-stopped", "on-failure")
 
@@ -25,8 +26,7 @@ def _client() -> DockerClient:
     client = DockerClient()
     if not client.is_connected:
         print("dockpilot: cannot reach the Docker daemon.", file=sys.stderr)
-        if sys.platform == "darwin":
-            print("  Start it with: dockpilot -d", file=sys.stderr)
+        print(f"  {start_hint()}", file=sys.stderr)
         sys.exit(1)
     return client
 
@@ -37,10 +37,7 @@ def _docker() -> Docker:
 
 def _runtime_not_running() -> NoReturn:
     print("dockpilot: Runtime not running.", file=sys.stderr)
-    if sys.platform == "darwin":
-        print("  Start Colima with: colima start  (or: dockpilot -d)", file=sys.stderr)
-    else:
-        print("  Start the Docker service, e.g.: sudo systemctl start docker", file=sys.stderr)
+    print(f"  {start_hint()}", file=sys.stderr)
     sys.exit(1)
 
 

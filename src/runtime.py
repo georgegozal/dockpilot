@@ -30,6 +30,13 @@ def socket_address() -> str | None:
     return None
 
 
+def start_hint() -> str:
+    """How to start this platform's Runtime, for "Runtime not running" messages."""
+    if sys.platform == "darwin":
+        return "Start Colima with: colima start  (or: dockpilot -d)"
+    return "Start Docker, e.g.: sudo systemctl start docker"
+
+
 def colima_bin() -> str | None:
     """Return full path to colima binary, or None if not installed."""
     p = shutil.which("colima")

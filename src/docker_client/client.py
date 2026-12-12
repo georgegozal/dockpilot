@@ -7,6 +7,7 @@ starts a Runtime; that is Runtime code's job (see ``src.runtime``).
 from __future__ import annotations
 
 from src.docker_client.adapter import RawAdapter, SdkRawAdapter
+from src.docker_client.errors import ActionFailed, NotFound
 from src.docker_client.summaries import ContainerSummary, PortMapping
 
 LABEL_COMPOSE_PROJECT = "com.docker.compose.project"
@@ -27,8 +28,17 @@ class Docker:
         Raises RuntimeUnavailable when the daemon can't be reached.
         """
         raw_containers = self._raw.containers(all=all)
-        tags_by_image_id = {i["Id"]: _real_tags(i) for i in self._raw.images()}
+        tags_by_image_id = self._tags_by_image_id()
         return [_container_summary(c, tags_by_image_id) for c in raw_containers]
+
+    def _tags_by_image_id(self) -> dict[str, list[str]]:
+        """Image tags for resolving container images. If the image listing
+        fails, every image counts as unresolvable and falls back."""
+        try:
+            raw_images = self._raw.images()
+        except (ActionFailed, NotFound):
+            return {}
+        return {i["Id"]: _real_tags(i) for i in raw_images}
 
 
 def _container_summary(raw: dict, tags_by_image_id: dict[str, list[str]]) -> ContainerSummary:

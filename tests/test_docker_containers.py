@@ -130,3 +130,36 @@ def test_a_real_socket_with_no_daemon_behind_it_raises_runtime_unavailable(tmp_p
 
     with pytest.raises(RuntimeUnavailable):
         docker.containers(all=True)
+
+
+def test_a_hung_daemon_raises_runtime_unavailable_instead_of_stalling(tmp_path, monkeypatch):
+    import socket
+    import time
+
+    sock_path = tmp_path / "docker.sock"
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(sock_path))
+    server.listen()  # accepts connections, never answers
+    monkeypatch.setattr("src.docker_client.adapter.TIMEOUT_SECONDS", 0.5)
+    docker = Docker(f"unix://{sock_path}")
+
+    started = time.monotonic()
+    try:
+        with pytest.raises(RuntimeUnavailable):
+            docker.containers(all=True)
+    finally:
+        server.close()
+
+    assert time.monotonic() - started < 5
+
+
+def test_containers_are_still_listed_when_the_image_listing_fails():
+    from src.docker_client import ActionFailed
+
+    adapter = FakeRawAdapter()
+    adapter.images_error = ActionFailed("image store is busy")
+
+    containers = make_docker(adapter).containers(all=True)
+
+    assert len(containers) == 3
+    assert {c.image for c in containers} == {"nginx:1.27-alpine"}
