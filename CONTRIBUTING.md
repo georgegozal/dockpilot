@@ -23,6 +23,29 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Tests
+
+The test suite needs neither a Docker daemon nor Qt:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Tests run against real Docker API JSON in `tests/fixtures/docker/`. To re-record it from your own Runtime (needs `requirements.txt` and a running Runtime):
+
+```bash
+python -m scripts.record_fixtures
+```
+
+The recorder creates temporary samples and records only those: a running Standalone `nginx` container on port 8080, and a Compose project with its own network, a volume and two Services (one stopped). It also pulls `hello-world` for a pull-progress sample. Everything is removed afterwards, including the `nginx` image if the recorder had to pull it. It refuses if `hello-world` is already present, since that pull has no progress to record; pass `--pull-image` to pick another.
+
+It blanks every environment-variable value, rewrites your home directory to `<home>` (the invoking user's, even under `sudo`), and prints a summary. **Review the files before committing.** A smoke test fails if the committed set holds anything other than the samples.
+
+`--include-host` also records your own containers, images, volumes and networks, with their names and command lines. That is useful for local debugging, but **never commit such a recording**: this repo is public.
+
+CI runs `pytest` on Python 3.10 and 3.13 for every push and pull request.
+
 ## Pull request workflow
 
 1. **Fork** [georgegozal/dockpilot](https://github.com/georgegozal/dockpilot) and clone your fork.
@@ -40,6 +63,8 @@ Use prefixes like the existing history:
 - `feat:` — new behavior  
 - `refactor:` — internal change, no user-visible change  
 - `docs:` — documentation only  
+- `test:` — tests and test tooling only  
+- `chore:` — maintenance (build, CI, dependencies)  
 
 ## Code layout
 

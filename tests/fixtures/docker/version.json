@@ -1,0 +1,54 @@
+{
+  "Platform": {
+    "Name": "Docker Engine - Community"
+  },
+  "Version": "29.10.2",
+  "ApiVersion": "1.57",
+  "MinAPIVersion": "1.40",
+  "Os": "linux",
+  "Arch": "amd64",
+  "Components": [
+    {
+      "Name": "Engine",
+      "Version": "29.10.2",
+      "Details": {
+        "ApiVersion": "1.57",
+        "Arch": "amd64",
+        "BuildTime": "2026-12-10T20:26:38.000000000+00:00",
+        "Experimental": "false",
+        "GitCommit": "d47b472",
+        "GoVersion": "go1.27.5",
+        "KernelVersion": "6.11.10-1-liquorix-amd64",
+        "MinAPIVersion": "1.40",
+        "Module": "github.com/moby/moby/v2",
+        "ModuleVersion": "v2.0.0-beta.31+d47b47223495",
+        "Os": "linux"
+      }
+    },
+    {
+      "Name": "containerd",
+      "Version": "v2.4.3",
+      "Details": {
+        "GitCommit": "4c315d1b6e22360ebab31214e9e4302f503988df"
+      }
+    },
+    {
+      "Name": "runc",
+      "Version": "1.5.3",
+      "Details": {
+        "GitCommit": "v1.5.3-0-g46365c62"
+      }
+    },
+    {
+      "Name": "docker-init",
+      "Version": "0.19.0",
+      "Details": {
+        "GitCommit": "de40ad0"
+      }
+    }
+  ],
+  "GitCommit": "d47b472",
+  "GoVersion": "go1.27.5",
+  "KernelVersion": "6.11.10-1-liquorix-amd64",
+  "BuildTime": "2026-12-10T20:26:38.000000000+00:00"
+}
