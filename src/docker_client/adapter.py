@@ -96,13 +96,14 @@ class SdkRawAdapter:
         return self._call(lambda api: api.prune_containers())
 
     def update(self, container_id: str, body: dict) -> None:
-        # Post the body as given: the SDK's update_container() drops falsy
-        # values, so it would silently skip e.g. {"Memory": 0}.
-        def post(api):
-            url = api._url("/containers/{0}/update", container_id)
-            return api._result(api._post_json(url, data=body), True)
-
-        self._call(post)
+        # The SDK drops falsy values, so {"Memory": 0} would vanish; the
+        # module never sends one (Docker reads 0 as "leave unchanged").
+        self._call(lambda api: api.update_container(
+            container_id,
+            restart_policy=body.get("RestartPolicy"),
+            mem_limit=body.get("Memory"),
+            memswap_limit=body.get("MemorySwap"),
+        ))
 
     def _client(self):
         if self._api is None:

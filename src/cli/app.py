@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  dockpilot rename web-old web-new\n"
             "  dockpilot restart-policy web unless-stopped\n"
             "  dockpilot restart-policy web on-failure --max-retry 5\n"
-            "  dockpilot mem web 512m                # 0 removes the limit\n"
+            "  dockpilot mem web 512m\n"
             "  dockpilot logs web -f                 # follow logs\n"
             "  dockpilot stats web\n"
             "  dockpilot pull nginx:alpine\n"
@@ -91,7 +91,7 @@ def build_parser() -> argparse.ArgumentParser:
     # ── mem ────────────────────────────────────────────────────────────────
     p_mem = sub.add_parser("mem", help="set a container's memory limit")
     p_mem.add_argument("ref", metavar="NAME_OR_ID")
-    p_mem.add_argument("limit", metavar="LIMIT", help="e.g. 256m, 1g -- 0 removes the limit")
+    p_mem.add_argument("limit", metavar="LIMIT", help="e.g. 256m, 1g")
 
     # ── logs ───────────────────────────────────────────────────────────────
     p_logs = sub.add_parser("logs", help="show container logs")

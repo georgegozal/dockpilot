@@ -9,12 +9,13 @@ still use the old `DockerClient` wrapper until they migrate.
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import NoReturn
 
 from src.docker_client import (
     ActionFailed,
+    ContainerSummary,
     Docker,
     DockerClient,
     NotFound,
@@ -33,9 +34,7 @@ RESTART_POLICIES = ("no", "always", "unless-stopped", "on-failure")
 def _client() -> DockerClient:
     client = DockerClient()
     if not client.is_connected:
-        print("dockpilot: cannot reach the Docker daemon.", file=sys.stderr)
-        print(f"  {start_hint()}", file=sys.stderr)
-        sys.exit(1)
+        _runtime_not_running()
     return client
 
 
@@ -69,6 +68,22 @@ def _docker_session() -> Iterator[Docker]:
         _fail(f"action failed: {e}")
 
 
+def _find_container(ref: str) -> ContainerSummary:
+    """The container ``ref`` names, with lookup errors mapped as in
+    ``_docker_session``."""
+    return _act_on_container(ref, lambda docker, c: None)
+
+
+def _act_on_container(ref: str,
+                      action: Callable[[Docker, ContainerSummary], object]) -> ContainerSummary:
+    """Find the container ``ref`` names and run ``action`` on it, with the
+    Docker module's errors mapped as in ``_docker_session``."""
+    with _docker_session() as docker:
+        c = docker.container(ref)
+        action(docker, c)
+    return c
+
+
 def _fmt_size(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if abs(n) < 1024:
@@ -96,10 +111,8 @@ def _print_table(headers: list[str], rows: list[list[str]]) -> None:
 # ---------------------------------------------------------------------------
 
 def cmd_ps(args) -> None:
-    try:
-        containers = _docker().containers(all=args.all)
-    except RuntimeUnavailable:
-        _runtime_not_running()
+    with _docker_session() as docker:
+        containers = docker.containers(all=args.all)
     if not containers:
         if args.all:
             print("No containers.")
@@ -114,65 +127,54 @@ def cmd_ps(args) -> None:
 
 
 def cmd_start(args) -> None:
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        docker.start_container(c.id)
+    c = _act_on_container(args.ref, lambda docker, c: docker.start_container(c.id))
     print(f"✓  Started '{c.name}'.")
 
 
 def cmd_stop(args) -> None:
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        docker.stop_container(c.id, timeout=args.timeout)
+    c = _act_on_container(
+        args.ref, lambda docker, c: docker.stop_container(c.id, timeout=args.timeout))
     print(f"✓  Stopped '{c.name}'.")
 
 
 def cmd_restart(args) -> None:
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        docker.restart_container(c.id, timeout=args.timeout)
+    c = _act_on_container(
+        args.ref, lambda docker, c: docker.restart_container(c.id, timeout=args.timeout))
     print(f"✓  Restarted '{c.name}'.")
 
 
 def cmd_rm(args) -> None:
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        if not args.force and c.state == "running":
+    def remove(docker: Docker, c: ContainerSummary) -> None:
+        if not args.force and c.running:
             _fail(f"container '{c.name}' is running. Use -f/--force to remove anyway.")
         docker.remove_container(c.id, force=args.force)
+
+    c = _act_on_container(args.ref, remove)
     print(f"✓  Removed '{c.name}'.")
 
 
 def cmd_rename(args) -> None:
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        docker.rename_container(c.id, args.new_name)
+    c = _act_on_container(
+        args.ref, lambda docker, c: docker.rename_container(c.id, args.new_name))
     print(f"✓  Renamed '{c.name}' → '{args.new_name}'.")
 
 
 def cmd_restart_policy(args) -> None:
     max_retry = args.max_retry or 0
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        docker.set_restart_policy(c.id, args.policy, max_retry)
+    c = _act_on_container(
+        args.ref, lambda docker, c: docker.set_restart_policy(c.id, args.policy, max_retry))
     suffix = f" (max retries: {max_retry})" if args.policy == "on-failure" else ""
     print(f"✓  Restart policy for '{c.name}' set to '{args.policy}'{suffix}.")
 
 
 def cmd_mem(args) -> None:
     limit = args.limit.strip().lower()
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-        docker.set_memory_limit(c.id, limit)
-    if limit == "0":
-        print(f"✓  Memory limit removed from '{c.name}'.")
-    else:
-        print(f"✓  Memory limit for '{c.name}' set to {limit}.")
+    c = _act_on_container(args.ref, lambda docker, c: docker.set_memory_limit(c.id, limit))
+    print(f"✓  Memory limit for '{c.name}' set to {limit}.")
 
 
 def cmd_logs(args) -> None:
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
+    c = _find_container(args.ref)
     client = _client()
     timestamps = not args.no_timestamps
     if args.follow:
@@ -189,13 +191,13 @@ def cmd_logs(args) -> None:
 
 
 def cmd_stats(args) -> None:
-    from src.workers.stats_worker import StatsWorker
-
-    with _docker_session() as docker:
-        c = docker.container(args.ref)
-    if c.state != "running":
+    c = _find_container(args.ref)
+    if not c.running:
         _fail(f"container '{c.name}' is not running.")
     raw = _client().container_stats(c.id, stream=False)
+    # Still loads PyQt; parsing moves into the Docker module with the stats slice.
+    from src.workers.stats_worker import StatsWorker
+
     s = StatsWorker._parse(raw)
     print(f"Container:  {c.name}")
     print(f"CPU:        {s['cpu_pct']:.1f}%")

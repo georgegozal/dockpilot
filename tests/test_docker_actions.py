@@ -181,3 +181,13 @@ def test_a_refused_action_raises_action_failed_with_dockers_message(adapter, doc
 
     with pytest.raises(ActionFailed, match="Docker said no"):
         call(docker, docker.container(WEB).id)
+
+
+def test_a_zero_memory_limit_is_refused_because_docker_cannot_remove_a_limit(docker):
+    """Docker's update treats Memory 0 as "leave unchanged" and rejects -1."""
+    web_id = docker.container(WEB).id
+
+    with pytest.raises(ActionFailed, match="can't remove a memory limit"):
+        docker.set_memory_limit(web_id, "0")
+
+    assert docker.inspect_container(web_id)["HostConfig"]["Memory"] == 0
