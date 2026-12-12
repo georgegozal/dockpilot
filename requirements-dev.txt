@@ -1,3 +1,5 @@
-# Test tooling. The test suite needs neither Docker nor Qt.
+# Test tooling. The test suite needs neither a Docker daemon nor Qt.
 # Recording fixtures (scripts/record_fixtures.py) also needs requirements.txt.
 pytest>=7.0
+# The Docker SDK (a plain Python library) is imported by the Docker module.
+docker>=6.1.0

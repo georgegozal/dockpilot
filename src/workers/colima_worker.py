@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal, QSettings
+
+# The Qt-free Colima checks live in Runtime code; re-exported for old callers.
+from src.runtime import colima_bin as _colima_bin, colima_installed, colima_running  # noqa: F401
 
 
 # Colima's own defaults (colima start --help / embedded template).
@@ -19,33 +20,6 @@ _SETTINGS_APP = "DockPilot"
 _KEY_CPU = "colima_cpu"
 _KEY_MEMORY = "colima_memory"
 _KEY_DISK = "colima_disk"
-
-
-def _colima_bin() -> str | None:
-    """Return full path to colima binary, or None if not installed."""
-    p = shutil.which("colima")
-    if p:
-        return p
-    for candidate in ("/opt/homebrew/bin/colima", "/usr/local/bin/colima"):
-        if os.path.isfile(candidate):
-            return candidate
-    return None
-
-
-def colima_installed() -> bool:
-    return _colima_bin() is not None
-
-
-def colima_running() -> bool:
-    """Return True if colima is currently running."""
-    bin_ = _colima_bin()
-    if not bin_:
-        return False
-    try:
-        r = subprocess.run([bin_, "status"], capture_output=True, timeout=8)
-        return r.returncode == 0
-    except Exception:
-        return False
 
 
 def _colima_yaml_path() -> Path:

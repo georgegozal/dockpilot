@@ -1,0 +1,57 @@
+"""Runtime code: finding the Runtime that provides the Docker daemon.
+
+Qt-free, so both the CLI and the GUI can use it. Only Runtime code discovers,
+starts or stops a Runtime; the Docker module just receives the socket address.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+
+
+def colima_socket_path() -> str:
+    return os.path.join(os.path.expanduser("~"), ".colima", "default", "docker.sock")
+
+
+def socket_address() -> str | None:
+    """The Docker socket address to talk to.
+
+    Colima's socket on macOS when present, unless ``DOCKER_HOST`` already says
+    otherwise. ``None`` means the standard Docker environment (``DOCKER_HOST``
+    or the platform's default socket).
+    """
+    if sys.platform == "darwin" and "DOCKER_HOST" not in os.environ:
+        sock = colima_socket_path()
+        if os.path.exists(sock):
+            return f"unix://{sock}"
+    return None
+
+
+def colima_bin() -> str | None:
+    """Return full path to colima binary, or None if not installed."""
+    p = shutil.which("colima")
+    if p:
+        return p
+    for candidate in ("/opt/homebrew/bin/colima", "/usr/local/bin/colima"):
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def colima_installed() -> bool:
+    return colima_bin() is not None
+
+
+def colima_running() -> bool:
+    """Return True if colima is currently running."""
+    bin_ = colima_bin()
+    if not bin_:
+        return False
+    try:
+        r = subprocess.run([bin_, "status"], capture_output=True, timeout=8)
+        return r.returncode == 0
+    except Exception:
+        return False
