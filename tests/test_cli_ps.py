@@ -72,3 +72,15 @@ def test_runtime_down_hint_does_not_call_docker_a_service(cli_adapter, monkeypat
     _, _, err = run_cli(["ps"])
 
     assert "service" not in err.lower()
+
+
+def test_ps_reports_a_failed_listing_without_a_traceback(cli_adapter, run_cli):
+    from src.docker_client import ActionFailed
+
+    def refuse(all):
+        raise ActionFailed("page not found")
+    cli_adapter.containers = refuse
+
+    code, out, err = run_cli(["ps"])
+
+    assert (code, out, err) == (1, "", "dockpilot: action failed: page not found\n")

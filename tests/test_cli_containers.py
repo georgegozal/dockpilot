@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from src.docker_client import ActionFailed
 
 APP = "dockpilot-fixture-app-1"
@@ -164,3 +166,25 @@ def test_a_failed_prune_reports_dockers_message(cli_adapter, run_cli):
 
     assert code == 1
     assert err == "dockpilot: action failed: a prune operation is already running\n"
+
+
+def test_mem_zero_explains_that_docker_cannot_remove_a_limit(cli_adapter, run_cli):
+    code, out, err = run_cli(["mem", "web", "0"])
+
+    assert (code, out) == (1, "")
+    assert err.startswith("dockpilot: action failed: Docker can't remove a memory limit")
+
+
+def test_mem_help_does_not_promise_that_zero_removes_the_limit(run_cli):
+    _, out, _ = run_cli(["mem", "-h"])
+
+    assert "removes" not in out
+
+
+@pytest.mark.parametrize("command", ["logs", "stats"])
+def test_commands_still_on_the_old_client_report_the_runtime_down_the_same_way(
+        cli_adapter, run_cli, command):
+    code, out, err = run_cli([command, "web"])
+
+    assert (code, out) == (1, "")
+    assert err.startswith("dockpilot: Runtime not running.")

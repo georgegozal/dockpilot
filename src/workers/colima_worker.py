@@ -7,7 +7,7 @@ from pathlib import Path
 from PyQt6.QtCore import QThread, pyqtSignal, QSettings
 
 # The Qt-free Colima checks live in Runtime code; re-exported for old callers.
-from src.runtime import colima_bin as _colima_bin, colima_installed, colima_running  # noqa: F401
+from src.runtime import colima_bin, colima_installed, colima_running  # noqa: F401
 
 
 # Colima's own defaults (colima start --help / embedded template).
@@ -76,7 +76,7 @@ def save_preferred_resources(cpu: int, memory: int, disk: int) -> None:
 def colima_start_args(cpu: int | None = None, memory: int | None = None,
                       disk: int | None = None) -> list[str]:
     """Build `colima start …` argv including resource flags."""
-    bin_ = _colima_bin()
+    bin_ = colima_bin()
     if not bin_:
         raise FileNotFoundError("colima not found")
     if cpu is None or memory is None or disk is None:
@@ -104,7 +104,7 @@ class ColimaStartWorker(QThread):
         self._disk = disk
 
     def run(self):
-        if not _colima_bin():
+        if not colima_bin():
             self.error.emit("colima not found — install with: brew install colima")
             return
         try:
@@ -128,7 +128,7 @@ class ColimaStopWorker(QThread):
     finished = pyqtSignal()
 
     def run(self):
-        bin_ = _colima_bin()
+        bin_ = colima_bin()
         if bin_:
             try:
                 subprocess.run([bin_, "stop"], capture_output=True, timeout=60)

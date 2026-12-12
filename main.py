@@ -45,7 +45,7 @@ def _stop():
     if sys.platform != "darwin":
         print("Stop mode (-s) requires Colima and is only supported on macOS.", file=sys.stderr)
         sys.exit(1)
-    from src.runtime import colima_bin as _colima_bin, colima_installed, colima_running
+    from src.runtime import colima_bin, colima_installed, colima_running
     import subprocess
 
     if not colima_installed():
@@ -57,7 +57,7 @@ def _stop():
         sys.exit(0)
 
     print("Stopping Colima…")
-    r = subprocess.run([_colima_bin(), "stop"])
+    r = subprocess.run([colima_bin(), "stop"])
     if r.returncode == 0:
         print("Docker (Colima) stopped.")
         sys.exit(0)

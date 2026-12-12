@@ -31,6 +31,10 @@ class ContainerSummary:
     compose_project: str | None = None
     service: str | None = None
 
+    @property
+    def running(self) -> bool:
+        return self.state == "running"
+
 
 @dataclass(frozen=True)
 class PruneResult:

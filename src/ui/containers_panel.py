@@ -556,7 +556,7 @@ class ContainersPanel(QWidget):
             self,
             "Set Memory Limit",
             f"Memory limit for '{name}':\n"
-            "(e.g. 256m, 512m, 1g, 2g  — enter 0 to remove limit)",
+            "(e.g. 256m, 512m, 1g, 2g)",
             text="512m",
         )
         if not ok or not value.strip():

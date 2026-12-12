@@ -36,13 +36,13 @@ class Docker:
     def container(self, ref: str) -> ContainerSummary:
         """The one container ``ref`` names.
 
-        Tries an exact ID (full or short) or name first, then a unique case-insensitive partial
-        name match. Raises AmbiguousReference (carrying the candidates) when
+        Tries an exact ID (full or short) or name first, then a unique
+        case-insensitive partial name match, then a unique ID prefix. Raises AmbiguousReference (carrying the candidates) when
         several containers match, NotFound when none does.
         """
         containers = self.containers(all=True)
-        # The short ID is the one `ps` prints. Arbitrary ID prefixes don't
-        # count: IDs are hex, so they'd shadow name fragments like "db".
+        # The short ID is the one `ps` prints. Other ID prefixes come after
+        # names: IDs are hex, so they'd shadow name fragments like "db".
         exact = [c for c in containers if ref in (c.id, c.short_id, c.name)]
         if exact:
             return exact[0]
@@ -51,6 +51,12 @@ class Docker:
             return partial[0]
         if partial:
             raise AmbiguousReference(ref, partial)
+        # Last, an ID prefix, as Docker itself accepts.
+        by_id_prefix = [c for c in containers if c.id.startswith(ref.lower())]
+        if len(by_id_prefix) == 1:
+            return by_id_prefix[0]
+        if by_id_prefix:
+            raise AmbiguousReference(ref, by_id_prefix)
         raise NotFound(f"no such container: {ref}")
 
     def inspect_container(self, container_id: str) -> dict:
@@ -119,7 +125,14 @@ def _parse_memory_limit(limit: str) -> int:
     if match is None:
         raise ActionFailed(f"invalid memory limit {limit!r}: use a size like 512m or 1g")
     number, unit = match.groups()
-    return int(float(number) * _MEMORY_UNITS[unit.lower()])
+    limit_bytes = int(float(number) * _MEMORY_UNITS[unit.lower()])
+    if limit_bytes == 0:
+        # Docker's update leaves the limit as it is for 0 and rejects -1.
+        raise ActionFailed(
+            "Docker can't remove a memory limit from an existing container; "
+            "recreate the container without one"
+        )
+    return limit_bytes
 
 
 def _container_summary(raw: dict, tags_by_image_id: dict[str, list[str]]) -> ContainerSummary:

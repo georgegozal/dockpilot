@@ -29,8 +29,13 @@ def cli_adapter(monkeypatch):
 
 
 class _NoRealDocker:
-    def __init__(self, *args, **kwargs):
-        raise AssertionError("CLI test reached the old DockerClient (a real daemon)")
+    """Stands in for the old DockerClient as one that can't reach a daemon,
+    so a CLI test can never touch the machine's real Docker."""
+
+    is_connected = False
+
+    def __getattr__(self, name):
+        raise AssertionError(f"CLI test used the old DockerClient ({name})")
 
 
 @pytest.fixture

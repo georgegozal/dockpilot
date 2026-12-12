@@ -180,7 +180,7 @@ A container `<ref>` can be a name or an ID (or a unique prefix of either); an un
 | `dockpilot rm <ref> [-f]` | Remove a container (`-f` to force-remove a running one) |
 | `dockpilot rename <ref> <new_name>` | Rename a container |
 | `dockpilot restart-policy <ref> <policy> [--max-retry N]` | Set restart policy: `no`, `always`, `unless-stopped`, `on-failure` |
-| `dockpilot mem <ref> <limit>` | Set a memory limit (e.g. `256m`, `1g`); `0` removes it |
+| `dockpilot mem <ref> <limit>` | Set a memory limit (e.g. `256m`, `1g`) |
 | `dockpilot logs <ref> [--tail N] [-f]` | Show container logs, optionally following |
 | `dockpilot stats <ref>` | One-shot CPU / memory / network / block I/O snapshot |
 | `dockpilot inspect <ref> [--type container\|image\|volume\|network]` | Raw JSON inspect |

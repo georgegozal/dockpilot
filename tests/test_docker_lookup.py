@@ -72,3 +72,18 @@ def test_a_partial_name_wins_over_a_hex_prefix_of_some_other_containers_id(adapt
     app["Names"] = ["/f71b-proxy"]  # the worker's ID starts with f71b
 
     assert docker.container("f71b").name == "f71b-proxy"
+
+
+@pytest.mark.parametrize("ref", ["85d8", "85d8abb928ade5b8"])
+def test_finds_a_container_by_a_unique_id_prefix_when_no_name_matches(docker, ref):
+    assert docker.container(ref).id == WEB_ID
+
+
+def test_an_id_prefix_shared_by_several_containers_is_ambiguous(adapter, docker):
+    for container, name in zip(adapter.container_list, ("alpha", "beta", "gamma")):
+        container["Names"] = [f"/{name}"]
+
+    with pytest.raises(AmbiguousReference) as raised:
+        docker.container("f")  # begins f71b… and f31c…; no name contains "f"
+
+    assert {c.short_id for c in raised.value.candidates} == {"f71b6f427e32", "f31c350e3aee"}
