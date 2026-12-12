@@ -11,6 +11,10 @@ from typing import Protocol
 
 from src.docker_client.errors import ActionFailed, NotFound, RuntimeUnavailable
 
+# How long to wait on the daemon before calling the Runtime unavailable. The
+# SDK's own default (60 s) makes a hung daemon look like a frozen app.
+TIMEOUT_SECONDS = 15
+
 
 class RawAdapter(Protocol):
     def containers(self, all: bool) -> list[dict]:
@@ -39,9 +43,11 @@ class SdkRawAdapter:
 
             try:
                 if self._socket_address:
-                    self._api = docker.APIClient(base_url=self._socket_address)
+                    self._api = docker.APIClient(base_url=self._socket_address,
+                                                 timeout=TIMEOUT_SECONDS)
                 else:
-                    self._api = docker.APIClient(**docker.utils.kwargs_from_env())
+                    self._api = docker.APIClient(**docker.utils.kwargs_from_env(),
+                                                 timeout=TIMEOUT_SECONDS)
             except docker.errors.DockerException as e:
                 raise RuntimeUnavailable(str(e)) from e
         return self._api

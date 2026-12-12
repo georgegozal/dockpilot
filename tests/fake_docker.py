@@ -11,13 +11,15 @@ class FakeRawAdapter:
 
     ``running=False`` behaves like a Runtime whose daemon can't be reached.
     The fixture lists are public so a test can reshape the world, e.g. drop
-    an image to make it unresolvable.
+    an image to make it unresolvable. Set ``images_error`` to make the image
+    listing fail with that error.
     """
 
     def __init__(self, running: bool = True):
         self.running = running
         self.container_list = copy.deepcopy(load_fixture("containers"))
         self.image_list = copy.deepcopy(load_fixture("images"))
+        self.images_error = None
 
     def _check(self):
         if not self.running:
@@ -31,4 +33,6 @@ class FakeRawAdapter:
 
     def images(self):
         self._check()
+        if self.images_error is not None:
+            raise self.images_error
         return copy.deepcopy(self.image_list)
