@@ -7,7 +7,11 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor, QFont
 
-from src.docker_client import DockerClient
+from src.docker_client import (
+    ComposeGrouping, ContainerSummary, Docker, DockerClient, RuntimeUnavailable,
+    format_ports, short_image,
+)
+from src.ui.table_area import TableArea
 from src.workers.action_worker import ActionWorker, FetchWorker
 
 BG       = "#1e1e1e"
@@ -29,15 +33,18 @@ STATUS_COLORS = {
     "restarting":YELLOW,
 }
 
-LABEL_PROJECT = "com.docker.compose.project"
-LABEL_SERVICE = "com.docker.compose.service"
+EMPTY_GROUPING = ComposeGrouping(projects=(), standalone=())
 
 
 class ComposePanel(QWidget):
-    def __init__(self, docker: DockerClient, main_window=None):
+    def __init__(self, docker: Docker, legacy_docker: DockerClient, main_window=None):
+        """``legacy_docker`` only feeds the logs dialog, until it moves onto
+        the Docker module too."""
         super().__init__()
         self._docker = docker
+        self._legacy_docker = legacy_docker
         self._main_window = main_window
+        self._grouping = EMPTY_GROUPING
         self._workers: list[ActionWorker] = []
         self._build_ui()
         self._start_auto_refresh()
@@ -131,7 +138,8 @@ class ComposePanel(QWidget):
         self._tree.setColumnWidth(2, 180)
 
         self._tree.itemSelectionChanged.connect(self._on_selection)
-        layout.addWidget(self._tree, 1)
+        self._table_area = TableArea(self._tree)
+        layout.addWidget(self._table_area, 1)
 
         # Action bar
         action_bar = QFrame()
@@ -201,211 +209,167 @@ class ComposePanel(QWidget):
             return
 
         def fetch():
-            containers = self._docker.containers(all=True)
-            projects: dict[str, list] = {}
-            standalone: list = []
-            for c in containers:
-                project = c.labels.get(LABEL_PROJECT)
-                if project:
-                    projects.setdefault(project, []).append(c)
-                else:
-                    standalone.append(c)
-            return projects, standalone
+            # None means the Runtime is down: a message, not an empty tree.
+            try:
+                return self._docker.compose_grouping()
+            except RuntimeUnavailable:
+                return None
 
         self._fetch_worker = FetchWorker(fetch, self)
         self._fetch_worker.result.connect(self._on_fetched)
+        self._fetch_worker.error.connect(self._on_fetch_failed)
         self._fetch_worker.start()
 
-    def _on_fetched(self, data):
-        projects, standalone = data
-        self._projects = projects
-        self._standalone = standalone
-        self._populate_tree(projects, standalone)
+    def _on_fetched(self, grouping: ComposeGrouping | None):
+        self._grouping = grouping or EMPTY_GROUPING
+        self._populate_tree()
+        if grouping is None:
+            self._table_area.show_runtime_not_running()
+        else:
+            self._table_area.show_table()
 
-    def _populate_tree(self, projects: dict, standalone: list):
+    def _on_fetch_failed(self, msg: str):
+        self._grouping = EMPTY_GROUPING
+        self._populate_tree()
+        self._table_area.show_message(f"Couldn't list Compose projects: {msg}")
+
+    def _populate_tree(self):
         flt = self._search.text().lower()
         self._tree.clear()
 
         font_bold = QFont()
         font_bold.setBold(True)
 
-        for proj_name, containers in sorted(projects.items()):
-            if flt and flt not in proj_name.lower():
-                # Check if any service matches
-                if not any(flt in c.name.lower() for c in containers):
-                    continue
+        for project in self._grouping.projects:
+            containers = project.containers
+            if flt and flt not in project.name.lower() \
+                    and not any(flt in c.name.lower() for c in containers):
+                continue
 
-            # Count running
-            running = sum(1 for c in containers if c.status == "running")
-            total   = len(containers)
-            status_text = f"{running}/{total} running"
-            status_color = GREEN if running == total else (YELLOW if running > 0 else RED)
+            running = sum(1 for c in containers if c.running)
+            total = len(containers)
+            status_color = GREEN if running == total else (YELLOW if running else RED)
 
             proj_item = QTreeWidgetItem(self._tree)
-            proj_item.setText(0, f"  {proj_name}")
-            proj_item.setText(1, status_text)
+            proj_item.setText(0, f"  {project.name}")
+            proj_item.setText(1, f"{running}/{total} running")
             proj_item.setFont(0, font_bold)
             proj_item.setForeground(0, QColor(TEXT))
             proj_item.setForeground(1, QColor(status_color))
-            proj_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "project", "name": proj_name})
+            proj_item.setData(0, Qt.ItemDataRole.UserRole,
+                              {"type": "project", "name": project.name})
             proj_item.setExpanded(True)
 
-            for c in sorted(containers, key=lambda x: x.name):
-                service = c.labels.get(LABEL_SERVICE, c.name)
-                image   = c.image.tags[0] if c.image.tags else c.image.short_id
-                ports   = self._fmt_ports(c.ports)
-                color   = STATUS_COLORS.get(c.status, TEXT_DIM)
+            for service in project.services:
+                for c in service.containers:
+                    self._add_container_item(proj_item, service.name, c)
 
-                svc_item = QTreeWidgetItem(proj_item)
-                svc_item.setText(0, f"    {service}")
-                svc_item.setText(1, c.status)
-                svc_item.setText(2, self._fmt_image(image))
-                svc_item.setText(3, ports)
-                svc_item.setForeground(1, QColor(color))
-                svc_item.setForeground(0, QColor(TEXT))
-                svc_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "container", "id": c.id})
-
-        # Standalone containers (not in any compose project)
+        standalone = [c for c in self._grouping.standalone
+                      if not flt or flt in c.name.lower()]
         if standalone:
-            if not flt or any(flt in c.name.lower() for c in standalone):
-                standalone_item = QTreeWidgetItem(self._tree)
-                standalone_item.setText(0, "  Standalone containers")
-                standalone_item.setFont(0, font_bold)
-                standalone_item.setForeground(0, QColor(TEXT_DIM))
-                standalone_item.setExpanded(True)
+            standalone_item = QTreeWidgetItem(self._tree)
+            standalone_item.setText(0, "  Standalone containers")
+            standalone_item.setFont(0, font_bold)
+            standalone_item.setForeground(0, QColor(TEXT_DIM))
+            standalone_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "standalone"})
+            standalone_item.setExpanded(True)
+            for c in standalone:
+                self._add_container_item(standalone_item, c.name, c)
 
-                for c in sorted(standalone, key=lambda x: x.name):
-                    if flt and flt not in c.name.lower():
-                        continue
-                    image = c.image.tags[0] if c.image.tags else c.image.short_id
-                    ports = self._fmt_ports(c.ports)
-                    color = STATUS_COLORS.get(c.status, TEXT_DIM)
-
-                    ci = QTreeWidgetItem(standalone_item)
-                    ci.setText(0, f"    {c.name}")
-                    ci.setText(1, c.status)
-                    ci.setText(2, self._fmt_image(image))
-                    ci.setText(3, ports)
-                    ci.setForeground(1, QColor(color))
-                    ci.setForeground(0, QColor(TEXT))
-                    ci.setData(0, Qt.ItemDataRole.UserRole, {"type": "container", "id": c.id})
+    @staticmethod
+    def _add_container_item(parent: QTreeWidgetItem, label: str, c: ContainerSummary):
+        item = QTreeWidgetItem(parent)
+        item.setText(0, f"    {label}")
+        item.setText(1, c.state)
+        item.setText(2, short_image(c.image))
+        item.setText(3, format_ports(c.ports))
+        item.setToolTip(2, c.image)
+        item.setForeground(0, QColor(TEXT))
+        item.setForeground(1, QColor(STATUS_COLORS.get(c.state, TEXT_DIM)))
+        item.setData(0, Qt.ItemDataRole.UserRole, {"type": "container", "id": c.id})
 
     def _apply_filter(self):
-        self._populate_tree(getattr(self, "_projects", {}), getattr(self, "_standalone", []))
-
-    @staticmethod
-    def _fmt_ports(ports: dict) -> str:
-        if not ports:
-            return ""
-        parts = []
-        for cp, hbs in ports.items():
-            if hbs:
-                for b in hbs:
-                    parts.append(f"{b.get('HostPort','?')}->{cp}")
-            else:
-                parts.append(cp)
-        return "  ".join(parts[:3]) + ("…" if len(parts) > 3 else "")
-
-    @staticmethod
-    def _fmt_image(name: str) -> str:
-        if ":" in name:
-            repo, tag = name.rsplit(":", 1)
-            repo = repo.split("/")[-1]
-            return f"{repo}:{tag}"
-        return name.split("/")[-1] if "/" in name else name
+        self._populate_tree()
 
     # ── Selection ────────────────────────────────────────────────────────
 
-    def _on_selection(self):
+    def _selected(self) -> dict:
         item = self._tree.currentItem()
-        if not item:
-            for b in [self._btn_start_all, self._btn_stop_all,
-                      self._btn_restart_all, self._btn_logs, self._btn_terminal]:
-                b.setEnabled(False)
-            self._info_label.setText("")
-            return
+        return (item.data(0, Qt.ItemDataRole.UserRole) or {}) if item else {}
 
-        data = item.data(0, Qt.ItemDataRole.UserRole) or {}
+    def _project(self, name: str):
+        return next((p for p in self._grouping.projects if p.name == name), None)
+
+    def _cached_container(self, cid: str) -> ContainerSummary | None:
+        every = [c for p in self._grouping.projects for c in p.containers]
+        every += self._grouping.standalone
+        return next((c for c in every if c.id == cid), None)
+
+    def _on_selection(self):
+        data = self._selected()
         kind = data.get("type")
         for b in [self._btn_start_all, self._btn_stop_all,
                   self._btn_restart_all, self._btn_logs, self._btn_terminal]:
-            b.setEnabled(True)
+            b.setEnabled(bool(kind))
         if kind == "project":
-            name = data.get("name", "")
-            containers = self._projects.get(name, [])
-            self._info_label.setText(f"Project '{name}': {len(containers)} service(s)")
+            project = self._project(data.get("name", ""))
+            services = len(project.services) if project else 0
+            self._info_label.setText(f"Project '{data.get('name', '')}': {services} service(s)")
         elif kind == "container":
-            cid = data.get("id", "")
-            c = self._docker.get_container(cid)
-            if c:
-                self._info_label.setText(f"{c.name}  [{c.status}]")
+            c = self._cached_container(data.get("id", ""))
+            self._info_label.setText(f"{c.name}  [{c.state}]" if c else "")
+        elif kind == "standalone":
+            self._info_label.setText(
+                f"{len(self._grouping.standalone)} standalone container(s)")
         else:
             self._info_label.setText("")
 
     def _get_selected_ids(self) -> list[str]:
-        """Return container IDs for the selected item (project or single)."""
-        item = self._tree.currentItem()
-        if not item:
-            return []
-        data = item.data(0, Qt.ItemDataRole.UserRole) or {}
+        """Container IDs for the selected item: a project, the Standalone
+        group, or a single container."""
+        data = self._selected()
         kind = data.get("type")
         if kind == "project":
-            name = data.get("name", "")
-            return [c.id for c in self._projects.get(name, [])]
-        elif kind == "container":
+            project = self._project(data.get("name", ""))
+            return [c.id for c in project.containers] if project else []
+        if kind == "container":
             return [data.get("id", "")]
-        # Maybe clicked on Standalone header — return all standalone
-        return [c.id for c in getattr(self, "_standalone", [])]
-
-    def _get_selected_single_id(self) -> str | None:
-        item = self._tree.currentItem()
-        if not item:
-            return None
-        data = item.data(0, Qt.ItemDataRole.UserRole) or {}
-        if data.get("type") == "container":
-            return data.get("id")
-        return None
+        if kind == "standalone":
+            return [c.id for c in self._grouping.standalone]
+        return []
 
     # ── Actions ──────────────────────────────────────────────────────────
 
     def _group_action(self, op: str):
-        ids = self._get_selected_ids()
-        if not ids:
-            return
-        fn_map = {
+        fn = {
             "start":   self._docker.start_container,
             "stop":    self._docker.stop_container,
             "restart": self._docker.restart_container,
-        }
-        fn = fn_map.get(op)
+        }.get(op)
         if not fn:
             return
-        for cid in ids:
+        for cid in self._get_selected_ids():
             w = ActionWorker(fn, cid)
             w.success.connect(lambda _: self._refresh())
             w.error.connect(self._show_error)
             self._workers.append(w)
             w.start()
 
+    def _first_selected_id(self) -> str | None:
+        """The selected container, or a selected group's first container."""
+        ids = self._get_selected_ids()
+        return ids[0] if ids else None
+
     def _open_logs(self):
-        cid = self._get_selected_single_id()
-        if not cid:
-            # If project selected, open logs for first running container
-            ids = self._get_selected_ids()
-            if ids:
-                cid = ids[0]
+        cid = self._first_selected_id()
         if not cid:
             return
         from src.ui.logs_dialog import LogsDialog
-        dlg = LogsDialog(self._docker, cid, self)
+        dlg = LogsDialog(self._legacy_docker, cid, self)
         dlg.show()
 
     def _open_terminal(self):
-        cid = self._get_selected_single_id()
-        if not cid:
-            ids = self._get_selected_ids()
-            if ids:
-                cid = ids[0]
+        cid = self._first_selected_id()
         if not cid:
             return
         from src.ui.terminal_widget import ContainerTerminalDialog

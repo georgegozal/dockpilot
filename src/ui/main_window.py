@@ -300,7 +300,7 @@ class MainWindow(QMainWindow):
 
         factories = [
             lambda: ContainersPanel(self._docker, self._legacy_docker, self),
-            lambda: ComposePanel(self._legacy_docker, self),
+            lambda: ComposePanel(self._docker, self._legacy_docker, self),
             lambda: ImagesPanel(self._legacy_docker, self),
             lambda: VolumesPanel(self._legacy_docker, self),
             lambda: NetworksPanel(self._legacy_docker, self),

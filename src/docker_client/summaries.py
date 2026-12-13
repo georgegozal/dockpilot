@@ -37,6 +37,36 @@ class ContainerSummary:
 
 
 @dataclass(frozen=True)
+class Service:
+    """One Service of a Compose project and the containers running it."""
+
+    name: str
+    containers: tuple[ContainerSummary, ...]
+
+
+@dataclass(frozen=True)
+class ComposeProject:
+    """A Compose project and its Services."""
+
+    name: str
+    services: tuple[Service, ...]
+
+    @property
+    def containers(self) -> tuple[ContainerSummary, ...]:
+        """Every container of every Service."""
+        return tuple(c for s in self.services for c in s.containers)
+
+
+@dataclass(frozen=True)
+class ComposeGrouping:
+    """Every container, grouped into Compose projects or left Standalone."""
+
+    projects: tuple[ComposeProject, ...]
+    standalone: tuple[ContainerSummary, ...]
+    """Standalone containers: those in no Compose project."""
+
+
+@dataclass(frozen=True)
 class PruneResult:
     """What a prune removed: the deleted resources' IDs and bytes reclaimed."""
 
