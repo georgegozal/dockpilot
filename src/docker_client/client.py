@@ -7,7 +7,7 @@ starts a Runtime; that is Runtime code's job (see ``src.runtime``).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 
 from src.docker_client.adapter import RawAdapter, SdkRawAdapter
@@ -62,8 +62,8 @@ class Docker:
     def compose_grouping(self) -> ComposeGrouping:
         """Every container, grouped by its Compose labels into Compose
         projects and their Services, or left Standalone; each level sorted
-        by name. A Compose container without a Service label is a Service
-        of its own, named after the container.
+        by name. A container in a Compose project without a Service label is
+        a Service of its own, named after the container.
 
         Raises RuntimeUnavailable when the daemon can't be reached.
         """
@@ -121,6 +121,20 @@ class Docker:
 
     def restart_container(self, container_id: str, timeout: int = 10) -> None:
         self._raw.restart(container_id, timeout)
+
+    def start_containers(self, container_ids: Iterable[str]) -> None:
+        """Start each container in turn. Raises one ActionFailed, naming each
+        container that failed, after trying them all; RuntimeUnavailable as
+        soon as the daemon can't be reached."""
+        _act_on_each(self.start_container, container_ids)
+
+    def stop_containers(self, container_ids: Iterable[str], timeout: int = 10) -> None:
+        """Stop each container in turn, raising as ``start_containers`` does."""
+        _act_on_each(lambda cid: self.stop_container(cid, timeout), container_ids)
+
+    def restart_containers(self, container_ids: Iterable[str], timeout: int = 10) -> None:
+        """Restart each container in turn, raising as ``start_containers`` does."""
+        _act_on_each(lambda cid: self.restart_container(cid, timeout), container_ids)
 
     def pause_container(self, container_id: str) -> None:
         self._raw.pause(container_id)
@@ -329,6 +343,20 @@ def _not_found_as_failure() -> Iterator[None]:
         yield
     except NotFound as e:
         raise ActionFailed(str(e)) from e
+
+
+def _act_on_each(action: Callable[[str], None], container_ids: Iterable[str]) -> None:
+    """Run ``action`` on every container, then raise one ActionFailed naming
+    each container it failed on. RuntimeUnavailable stops at once: the rest
+    would fail the same way."""
+    failures = []
+    for container_id in container_ids:
+        try:
+            action(container_id)
+        except (ActionFailed, NotFound) as e:
+            failures.append(f"{container_id[:12]}: {e}")
+    if failures:
+        raise ActionFailed("\n".join(failures))
 
 
 def _prune_result(raw: dict, deleted_key: str) -> PruneResult:

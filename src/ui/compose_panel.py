@@ -62,7 +62,7 @@ class ComposePanel(QWidget):
         tb.setContentsMargins(16, 8, 16, 8)
         tb.setSpacing(8)
 
-        title = QLabel("Compose Groups")
+        title = QLabel("Compose projects")
         title.setStyleSheet(f"color: {TEXT}; font-size: 16px; font-weight: bold;")
         tb.addWidget(title)
         tb.addStretch()
@@ -184,9 +184,12 @@ class ComposePanel(QWidget):
             btn.setEnabled(False)
             ab.addWidget(btn)
 
-        self._btn_start_all.clicked.connect(lambda: self._group_action("start"))
-        self._btn_stop_all.clicked.connect(lambda: self._group_action("stop"))
-        self._btn_restart_all.clicked.connect(lambda: self._group_action("restart"))
+        self._btn_start_all.clicked.connect(
+            lambda: self._group_action(self._docker.start_containers))
+        self._btn_stop_all.clicked.connect(
+            lambda: self._group_action(self._docker.stop_containers))
+        self._btn_restart_all.clicked.connect(
+            lambda: self._group_action(self._docker.restart_containers))
         self._btn_logs.clicked.connect(self._open_logs)
         self._btn_terminal.clicked.connect(self._open_terminal)
 
@@ -240,14 +243,16 @@ class ComposePanel(QWidget):
         font_bold = QFont()
         font_bold.setBold(True)
 
+        def matches(c: ContainerSummary) -> bool:
+            return not flt or flt in c.name.lower()
+
         for project in self._grouping.projects:
-            containers = project.containers
             if flt and flt not in project.name.lower() \
-                    and not any(flt in c.name.lower() for c in containers):
+                    and not any(matches(c) for c in project.containers):
                 continue
 
-            running = sum(1 for c in containers if c.running)
-            total = len(containers)
+            running = project.running_count
+            total = len(project.containers)
             status_color = GREEN if running == total else (YELLOW if running else RED)
 
             proj_item = QTreeWidgetItem(self._tree)
@@ -264,8 +269,7 @@ class ComposePanel(QWidget):
                 for c in service.containers:
                     self._add_container_item(proj_item, service.name, c)
 
-        standalone = [c for c in self._grouping.standalone
-                      if not flt or flt in c.name.lower()]
+        standalone = [c for c in self._grouping.standalone if matches(c)]
         if standalone:
             standalone_item = QTreeWidgetItem(self._tree)
             standalone_item.setText(0, "  Standalone containers")
@@ -336,20 +340,17 @@ class ComposePanel(QWidget):
 
     # ── Actions ──────────────────────────────────────────────────────────
 
-    def _group_action(self, op: str):
-        fn = {
-            "start":   self._docker.start_container,
-            "stop":    self._docker.stop_container,
-            "restart": self._docker.restart_container,
-        }.get(op)
-        if not fn:
+    def _group_action(self, action):
+        """Run ``action`` (e.g. ``Docker.start_containers``) once over the
+        selection: one worker, so at most one error dialog."""
+        ids = self._get_selected_ids()
+        if not ids:
             return
-        for cid in self._get_selected_ids():
-            w = ActionWorker(fn, cid)
-            w.success.connect(lambda _: self._refresh())
-            w.error.connect(self._show_error)
-            self._workers.append(w)
-            w.start()
+        w = ActionWorker(action, ids)
+        w.error.connect(self._show_error)
+        w.finished.connect(self._refresh)  # also after a partial failure
+        self._workers.append(w)
+        w.start()
 
     def _first_selected_id(self) -> str | None:
         """The selected container, or a selected group's first container."""
