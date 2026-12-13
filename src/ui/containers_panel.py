@@ -11,7 +11,7 @@ from PyQt6.QtGui import QColor, QFont, QIcon
 
 from src.docker_client import (
     ContainerSummary, Docker, DockerClient, DockerError, RuntimeUnavailable,
-    format_ports, format_size, short_image,
+    format_ports, format_prune, short_image,
 )
 from src.ui.table_area import TableArea
 from src.workers.action_worker import ActionWorker, FetchWorker
@@ -427,12 +427,7 @@ class ContainersPanel(QWidget):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        def prune() -> str:
-            result = self._docker.prune_containers()
-            return (f"Removed {len(result.deleted)} stopped container(s), "
-                    f"reclaimed {format_size(result.space_reclaimed)}")
-
-        w = ActionWorker(prune)
+        w = ActionWorker(lambda: format_prune("containers", self._docker.prune_containers()))
         w.success.connect(self._on_pruned)
         w.error.connect(self._show_error)
         self._workers.append(w)

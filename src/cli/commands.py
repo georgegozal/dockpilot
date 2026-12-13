@@ -18,6 +18,7 @@ from src.docker_client import (
     NotFound,
     RuntimeUnavailable,
     format_ports,
+    format_prune,
     format_size,
     full_reference,
 )
@@ -273,8 +274,7 @@ def cmd_prune(args) -> None:
                          "volumes": docker.prune_volumes, "networks": docker.prune_networks}
         for name in targets:
             pruned = prune_by_name[name]()
-            print(f"✓  Pruned {len(pruned.deleted)} {name} "
-                  f"({format_size(pruned.space_reclaimed)} reclaimed).", flush=True)
+            print(f"✓  {format_prune(name, pruned)}", flush=True)
 
 
 def cmd_status(args) -> None:
