@@ -56,6 +56,11 @@ class ComposeProject:
         """Every container of every Service."""
         return tuple(c for s in self.services for c in s.containers)
 
+    @property
+    def running_count(self) -> int:
+        """How many of its containers are running."""
+        return sum(1 for c in self.containers if c.running)
+
 
 @dataclass(frozen=True)
 class ComposeGrouping:
