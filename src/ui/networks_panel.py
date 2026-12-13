@@ -118,7 +118,7 @@ class NetworksPanel(QWidget):
                 padding: 4px 8px;
                 border-bottom: 1px solid {BORDER};
             }}
-            QTableWidget::item:selected {{ background: {ACCENT}44; }}
+            QTableWidget::item:selected {{ background: {ACCENT}; }}
             QHeaderView::section {{
                 background: {SURFACE};
                 color: {TEXT_DIM};
