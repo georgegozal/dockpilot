@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 
-from src.docker_client import DockerClient
+from src.docker_client import Docker, PullProgress, format_pull_progress, full_reference
 from src.workers.pull_worker import PullWorker
 
 BG       = "#1e1e1e"
@@ -20,7 +20,7 @@ RED      = "#f85149"
 
 
 class PullDialog(QDialog):
-    def __init__(self, docker: DockerClient, parent=None):
+    def __init__(self, docker: Docker, parent=None):
         super().__init__(parent)
         self._docker = docker
         self._worker: PullWorker | None = None
@@ -141,29 +141,26 @@ class PullDialog(QDialog):
         layout.addLayout(btn_row)
 
     def _start_pull(self):
-        raw = self._image_input.text().strip()
-        if not raw:
+        reference = self._image_input.text().strip()
+        if not reference:
             return
-
-        if ":" in raw:
-            image, tag = raw.rsplit(":", 1)
-        else:
-            image, tag = raw, "latest"
+        shown = full_reference(reference)
 
         self._pull_btn.setEnabled(False)
         self._progress.setVisible(True)
         self._log.clear()
-        self._status_label.setText(f"Pulling {image}:{tag}…")
-        self._log.appendPlainText(f"Pulling {image}:{tag}…\n")
+        self._status_label.setText(f"Pulling {shown}…")
+        self._status_label.setStyleSheet(f"color: {TEXT_DIM}; font-size: 11px;")
+        self._log.appendPlainText(f"Pulling {shown}…\n")
 
-        self._worker = PullWorker(self._docker, image, tag)
+        self._worker = PullWorker(self._docker, reference)
         self._worker.progress.connect(self._on_progress)
-        self._worker.finished.connect(self._on_finished)
+        self._worker.pulled.connect(self._on_finished)
         self._worker.error.connect(self._on_error)
         self._worker.start()
 
-    def _on_progress(self, msg: str):
-        self._log.appendPlainText(msg)
+    def _on_progress(self, event: PullProgress):
+        self._log.appendPlainText(format_pull_progress(event))
         sb = self._log.verticalScrollBar()
         sb.setValue(sb.maximum())
 
@@ -181,8 +178,16 @@ class PullDialog(QDialog):
         self._status_label.setStyleSheet(f"color: {RED}; font-size: 11px;")
         self._log.appendPlainText(f"\nERROR: {msg}")
 
-    def closeEvent(self, event):
+    # done() runs on Close, the window's close button and Esc alike;
+    # closeEvent alone misses Esc.
+    def done(self, result):
         if self._worker and self._worker.isRunning():
-            self._worker.terminate()
-            self._worker.wait(1000)
-        super().closeEvent(event)
+            # The pull stops at its next step. Until then the panel keeps
+            # the worker alive: a QThread collected while running aborts.
+            self._worker.progress.disconnect()
+            self._worker.pulled.disconnect()
+            self._worker.error.disconnect()
+            self._worker.cancel()
+            self._worker.setParent(self.parent())
+            self._worker.finished.connect(self._worker.deleteLater)
+        super().done(result)

@@ -11,7 +11,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor
 
 from src.docker_client import (
-    Docker, DockerClient, DockerError, ImageSummary, RuntimeUnavailable,
+    Docker, DockerError, ImageSummary, RuntimeUnavailable,
     format_prune, format_size, split_tag,
 )
 from src.ui.table_area import TableArea
@@ -38,12 +38,9 @@ UNTAGGED = "<none>"
 
 
 class ImagesPanel(QWidget):
-    def __init__(self, docker: Docker, legacy_docker: DockerClient, main_window=None):
-        """``legacy_docker`` only feeds the pull dialog, until it moves onto
-        the Docker module too."""
+    def __init__(self, docker: Docker, main_window=None):
         super().__init__()
         self._docker = docker
-        self._legacy_docker = legacy_docker
         self._main_window = main_window
         self._images: list[ImageSummary] = []
         self._workers: list[ActionWorker] = []
@@ -362,7 +359,7 @@ class ImagesPanel(QWidget):
 
     def _open_pull(self):
         from src.ui.pull_dialog import PullDialog
-        dlg = PullDialog(self._legacy_docker, self)
+        dlg = PullDialog(self._docker, self)
         dlg.finished.connect(lambda _: self._refresh())
         dlg.exec()
 

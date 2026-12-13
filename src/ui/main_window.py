@@ -218,8 +218,7 @@ class Sidebar(QFrame):
 class MainWindow(QMainWindow):
     def __init__(self, docker: Docker, legacy_docker: DockerClient):
         super().__init__()
-        # The old pass-through client, for the status label, the panels not
-        # yet on the Docker module, and the logs and stats dialogs.
+        # The old pass-through client, only for the status label now.
         self._legacy_docker = legacy_docker
         self._docker = docker
         self.setWindowTitle("DockPilot")
@@ -299,9 +298,9 @@ class MainWindow(QMainWindow):
         from src.ui.networks_panel  import NetworksPanel
 
         factories = [
-            lambda: ContainersPanel(self._docker, self._legacy_docker, self),
-            lambda: ComposePanel(self._docker, self._legacy_docker, self),
-            lambda: ImagesPanel(self._docker, self._legacy_docker, self),
+            lambda: ContainersPanel(self._docker, self),
+            lambda: ComposePanel(self._docker, self),
+            lambda: ImagesPanel(self._docker, self),
             lambda: VolumesPanel(self._docker, self),
             lambda: NetworksPanel(self._docker, self),
         ]

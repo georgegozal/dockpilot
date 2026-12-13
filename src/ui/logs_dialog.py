@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont, QColor, QTextCursor, QTextCharFormat
 
-from src.docker_client import DockerClient
+from src.docker_client import Docker
 from src.workers.logs_worker import LogsWorker
 
 BG       = "#1e1e1e"
@@ -31,15 +31,13 @@ def _strip_ansi(text: str) -> str:
 
 
 class LogsDialog(QDialog):
-    def __init__(self, docker: DockerClient, container_id: str, parent=None):
+    def __init__(self, docker: Docker, container_id: str, name: str, parent=None):
         super().__init__(parent)
         self._docker = docker
         self._container_id = container_id
         self._worker: LogsWorker | None = None
         self._following = True
 
-        c = docker.get_container(container_id)
-        name = c.name if c else container_id[:12]
         self.setWindowTitle(f"Logs — {name}")
         self.resize(1000, 650)
         self.setStyleSheet(f"background: {BG};")
@@ -194,22 +192,22 @@ class LogsDialog(QDialog):
         self._stop_worker()
         self._log_view.clear()
         self._worker = LogsWorker(self._docker, self._container_id, tail=tail)
-        self._worker.new_data.connect(self._append_log)
+        self._worker.new_line.connect(self._append_log)
         self._worker.error.connect(self._on_error)
         self._worker.start()
         self._status_label.setText("Streaming logs…")
 
     def _stop_worker(self):
-        if self._worker and self._worker.isRunning():
+        if self._worker:
+            # Lines it already queued mustn't land in the next worker's view.
+            self._worker.new_line.disconnect()
+            self._worker.error.disconnect()
             self._worker.stop()
             self._worker.wait(2000)
         self._worker = None
 
-    def _append_log(self, text: str):
-        clean = _strip_ansi(text).rstrip("\n")
-        if not clean:
-            return
-        self._log_view.appendPlainText(clean)
+    def _append_log(self, line: str):
+        self._log_view.appendPlainText(_strip_ansi(line))
         if self._following:
             self._log_view.moveCursor(QTextCursor.MoveOperation.End)
 
@@ -262,7 +260,9 @@ class LogsDialog(QDialog):
         if text:
             self._log_view.find(text, QTextDocument.FindFlag.FindBackward)
 
-    def closeEvent(self, event):
+    # done() runs on Close, the window's close button and Esc alike;
+    # closeEvent alone misses Esc.
+    def done(self, result):
         self._stop_worker()
-        super().closeEvent(event)
+        super().done(result)
 

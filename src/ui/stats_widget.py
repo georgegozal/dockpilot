@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont, QPainter, QColor, QPen, QBrush
 
-from src.docker_client import DockerClient
+from src.docker_client import Docker, StatsSnapshot, format_size
 from src.workers.stats_worker import StatsWorker
 
 BG       = "#1e1e1e"
@@ -18,14 +18,6 @@ ACCENT   = "#0078d4"
 GREEN    = "#16c60c"
 RED      = "#f85149"
 YELLOW   = "#ffb900"
-
-
-def _fmt_bytes(n: int) -> str:
-    for unit in ["B", "KB", "MB", "GB"]:
-        if n < 1024:
-            return f"{n:.1f} {unit}"
-        n /= 1024
-    return f"{n:.1f} TB"
 
 
 class MiniGraph(QWidget):
@@ -122,14 +114,12 @@ class StatRow(QFrame):
 
 
 class StatsDialog(QDialog):
-    def __init__(self, docker: DockerClient, container_id: str, parent=None):
+    def __init__(self, docker: Docker, container_id: str, name: str, parent=None):
         super().__init__(parent)
         self._docker = docker
         self._container_id = container_id
         self._worker: StatsWorker | None = None
 
-        c = docker.get_container(container_id)
-        name = c.name if c else container_id[:12]
         self.setWindowTitle(f"Stats — {name}")
         self.resize(520, 480)
         self.setStyleSheet(f"background: {BG};")
@@ -165,33 +155,27 @@ class StatsDialog(QDialog):
         self._worker.error.connect(lambda cid, e: self._status.setText(f"Error: {e}"))
         self._worker.start()
 
-    def _on_stats(self, cid: str, stats: dict):
-        cpu  = stats["cpu_pct"]
-        mem  = stats["mem_usage"]
-        mlim = stats["mem_limit"]
-        mpct = stats["mem_pct"]
-        rx   = stats["net_rx"]
-        tx   = stats["net_tx"]
-        br   = stats["block_read"]
-        bw   = stats["block_write"]
-
-        self._cpu_row.update_value(f"{cpu:.1f}%", cpu)
+    def _on_stats(self, cid: str, s: StatsSnapshot):
+        self._cpu_row.update_value(f"{s.cpu_percent:.1f}%", s.cpu_percent)
         self._mem_row.update_value(
-            f"{_fmt_bytes(mem)} / {_fmt_bytes(mlim)}  ({mpct:.1f}%)",
-            mpct,
+            f"{format_size(s.memory_used)} / {format_size(s.memory_limit)}"
+            f"  ({s.memory_percent:.1f}%)",
+            s.memory_percent,
         )
         self._net_row.update_value(
-            f"RX {_fmt_bytes(rx)}  TX {_fmt_bytes(tx)}",
-            (rx + tx) / (1024 * 1024),
+            f"RX {format_size(s.net_rx)}  TX {format_size(s.net_tx)}",
+            (s.net_rx + s.net_tx) / (1024 * 1024),
         )
         self._blk_row.update_value(
-            f"R {_fmt_bytes(br)}  W {_fmt_bytes(bw)}",
-            (br + bw) / (1024 * 1024),
+            f"R {format_size(s.block_read)}  W {format_size(s.block_write)}",
+            (s.block_read + s.block_write) / (1024 * 1024),
         )
         self._status.setText("Live")
 
-    def closeEvent(self, event):
+    # done() runs on Close, the window's close button and Esc alike;
+    # closeEvent alone misses Esc.
+    def done(self, result):
         if self._worker:
             self._worker.stop()
             self._worker.wait(2000)
-        super().closeEvent(event)
+        super().done(result)

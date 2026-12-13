@@ -1,36 +1,47 @@
+from __future__ import annotations
+
+import threading
+
 from PyQt6.QtCore import QThread, pyqtSignal
+
+from src.docker_client import Docker, LogStream
 
 
 class LogsWorker(QThread):
-    """Streams container logs and emits them line-by-line."""
+    """Follows a container's log, emitting each decoded line, until ``stop``."""
 
-    new_data = pyqtSignal(str)
+    new_line = pyqtSignal(str)
     error = pyqtSignal(str)
 
-    def __init__(self, docker_client, container_id: str, tail: int = 500):
+    def __init__(self, docker: Docker, container_id: str, tail: int = 500):
         super().__init__()
-        self._docker = docker_client
+        self._docker = docker
         self._container_id = container_id
         self._tail = tail
-        self._running = True
+        self._lock = threading.Lock()
+        self._stopped = False
+        self._lines: LogStream | None = None
 
     def run(self):
         try:
-            stream = self._docker.container_logs(
-                self._container_id,
-                tail=self._tail,
-                stream=True,
-                follow=True,
-                timestamps=True,
-            )
-            for chunk in stream:
-                if not self._running:
-                    break
-                text = chunk.decode("utf-8", errors="replace") if isinstance(chunk, bytes) else str(chunk)
-                self.new_data.emit(text)
+            lines = self._docker.logs(self._container_id, tail=self._tail,
+                                      follow=True, timestamps=True)
+            with self._lock:
+                if self._stopped:
+                    lines.close()
+                    return
+                self._lines = lines
+            with lines:
+                for line in lines:
+                    self.new_line.emit(line)
         except Exception as e:
-            if self._running:
+            if not self._stopped:
                 self.error.emit(str(e))
 
     def stop(self):
-        self._running = False
+        """Close the log stream, from any thread; ``run`` then returns."""
+        with self._lock:
+            self._stopped = True
+            lines = self._lines
+        if lines is not None:
+            lines.close()

@@ -10,7 +10,7 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon
 
 from src.docker_client import (
-    ContainerSummary, Docker, DockerClient, DockerError, RuntimeUnavailable,
+    ContainerSummary, Docker, DockerError, RuntimeUnavailable,
     format_ports, format_prune, short_image,
 )
 from src.ui.table_area import TableArea
@@ -76,12 +76,9 @@ class ActionButton(QPushButton):
 
 
 class ContainersPanel(QWidget):
-    def __init__(self, docker: Docker, legacy_docker: DockerClient, main_window=None):
-        """``legacy_docker`` only feeds the logs and stats dialogs, until
-        they move onto the Docker module too."""
+    def __init__(self, docker: Docker, main_window=None):
         super().__init__()
         self._docker = docker
-        self._legacy_docker = legacy_docker
         self._main_window = main_window
         self._containers: list[ContainerSummary] = []
         self._workers: list[ActionWorker] = []
@@ -443,7 +440,7 @@ class ContainersPanel(QWidget):
         if not cid:
             return
         from src.ui.logs_dialog import LogsDialog
-        dlg = LogsDialog(self._legacy_docker, cid, self)
+        dlg = LogsDialog(self._docker, cid, self._display_name(cid), self)
         dlg.show()
 
     def _open_terminal(self):
@@ -472,7 +469,7 @@ class ContainersPanel(QWidget):
         if not cid:
             return
         from src.ui.stats_widget import StatsDialog
-        dlg = StatsDialog(self._legacy_docker, cid, self)
+        dlg = StatsDialog(self._docker, cid, self._display_name(cid), self)
         dlg.show()
 
     # ── Context menu ────────────────────────────────────────────────────
