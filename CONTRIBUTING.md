@@ -72,7 +72,7 @@ Use prefixes like the existing history:
 - **`src/runtime.py`** — Runtime code: socket discovery and Colima checks (Qt-free).
 - **`src/workers/`** — background work (minimal Qt).
 - **`src/cli/`** — terminal subcommands (`dockpilot ps`, etc.).
-- **`src/ui/`** — PyQt6 panels and dialogs.
+- **`src/ui/`** — PyQt6 panels and dialogs; `runtime_message.py` (GUI wording for a down Runtime) stays Qt-free so it is tested.
 - **`main.py`** — entry point, CLI flags, `DOCKER_HOST` setup (from `src/runtime.py`).
 
 ## License
