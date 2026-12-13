@@ -16,16 +16,17 @@ def colima_socket_path() -> str:
     return os.path.join(os.path.expanduser("~"), ".colima", "default", "docker.sock")
 
 
-def socket_address() -> str | None:
+def socket_address(colima_expected: bool = False) -> str | None:
     """The Docker socket address to talk to.
 
-    Colima's socket on macOS when present, unless ``DOCKER_HOST`` already says
-    otherwise. ``None`` means the standard Docker environment (``DOCKER_HOST``
-    or the platform's default socket).
+    Colima's socket on macOS when present, or when ``colima_expected`` (the
+    GUI starts Colima itself, so its socket appears later), unless
+    ``DOCKER_HOST`` already says otherwise. ``None`` means the standard Docker
+    environment (``DOCKER_HOST`` or the platform's default socket).
     """
     if sys.platform == "darwin" and "DOCKER_HOST" not in os.environ:
         sock = colima_socket_path()
-        if os.path.exists(sock):
+        if colima_expected or os.path.exists(sock):
             return f"unix://{sock}"
     return None
 
@@ -35,6 +36,14 @@ def start_hint() -> str:
     if sys.platform == "darwin":
         return "Start Colima with: colima start  (or: dockpilot -d)"
     return "Start Docker, e.g.: sudo systemctl start docker"
+
+
+def not_running_message() -> str:
+    """What a GUI panel shows in its table area while the Runtime is down."""
+    if sys.platform == "darwin":
+        return "Runtime not running. Start it from Preferences or run `colima start`"
+    return ("Runtime not running. Start the Docker service, "
+            "e.g. `sudo systemctl start docker`")
 
 
 def colima_bin() -> str | None:

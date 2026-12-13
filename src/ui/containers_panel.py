@@ -9,20 +9,12 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon
 
-import docker.errors
-
-from src.docker_client import DockerClient
+from src.docker_client import (
+    ContainerSummary, Docker, DockerClient, DockerError, RuntimeUnavailable,
+    format_ports, format_size, short_image,
+)
+from src.ui.table_area import TableArea
 from src.workers.action_worker import ActionWorker, FetchWorker
-
-
-def _image_name(c) -> str:
-    """Return a display name for a container's image, tolerating API errors."""
-    try:
-        img = c.image
-        return img.tags[0] if img.tags else img.short_id
-    except docker.errors.APIError:
-        raw = c.attrs.get("Config", {}).get("Image") or c.attrs.get("Image", "")
-        return raw or "<unknown>"
 
 # ── Palette ─────────────────────────────────────────────────────────────────
 BG       = "#1e1e1e"
@@ -52,34 +44,6 @@ COL_NAME   = 2
 COL_PORTS  = 3
 COL_STATUS = 4
 COL_IMAGE  = 5
-
-
-def _fmt_ports(ports: dict) -> str:
-    if not ports:
-        return ""
-    parts = []
-    for container_port, host_bindings in ports.items():
-        if host_bindings:
-            for b in host_bindings:
-                host_ip   = b.get("HostIp", "0.0.0.0")
-                host_port = b.get("HostPort", "?")
-                parts.append(f"{host_ip}:{host_port}->{container_port}")
-        else:
-            parts.append(container_port)
-    return "  ".join(parts[:3]) + ("…" if len(parts) > 3 else "")
-
-
-def _fmt_image(name: str) -> str:
-    if ":" in name:
-        repo, tag = name.rsplit(":", 1)
-        if "/" in repo:
-            repo = repo.split("/")[-1]
-        return f"{repo}:{tag}"
-    return name.split("/")[-1] if "/" in name else name
-
-
-def _short_id(full_id: str) -> str:
-    return full_id[:12]
 
 
 def _hex6(color: str) -> str:
@@ -112,11 +76,14 @@ class ActionButton(QPushButton):
 
 
 class ContainersPanel(QWidget):
-    def __init__(self, docker: DockerClient, main_window=None):
+    def __init__(self, docker: Docker, legacy_docker: DockerClient, main_window=None):
+        """``legacy_docker`` only feeds the logs and stats dialogs, until
+        they move onto the Docker module too."""
         super().__init__()
         self._docker = docker
+        self._legacy_docker = legacy_docker
         self._main_window = main_window
-        self._containers: list = []
+        self._containers: list[ContainerSummary] = []
         self._workers: list[ActionWorker] = []
         self._refresh_timer = QTimer(self)
         self._build_ui()
@@ -261,7 +228,8 @@ class ContainersPanel(QWidget):
         self._table.setColumnWidth(COL_STATUS,  90)
         self._table.setColumnWidth(COL_IMAGE,  160)
 
-        layout.addWidget(self._table, 1)
+        self._table_area = TableArea(self._table)
+        layout.addWidget(self._table_area, 1)
 
         # Action bar at bottom
         action_bar = QFrame()
@@ -315,42 +283,41 @@ class ContainersPanel(QWidget):
         show_all = self._all_check.isChecked()
 
         def fetch():
-            if not self._docker.is_connected:
-                self._docker.ping()
-            return self._docker.containers(all=show_all), self._docker.is_connected
+            # None means the Runtime is down: a message, not an empty table.
+            try:
+                return self._docker.containers(all=show_all)
+            except RuntimeUnavailable:
+                return None
 
         self._fetch_worker = FetchWorker(fetch, self)
         self._fetch_worker.result.connect(self._on_fetched)
+        self._fetch_worker.error.connect(self._on_fetch_failed)
         self._fetch_worker.start()
 
-    def _on_fetched(self, data):
-        containers, connected = data
+    def _on_fetched(self, containers: list[ContainerSummary] | None):
+        if containers is None:
+            self._containers = []
+            self._populate_table()
+            self._table_area.show_runtime_not_running()
+            self._refresh_label.setText("Runtime not running — waiting…")
+            return
         self._containers = containers
         self._populate_table()
-        if connected:
-            self._refresh_label.setText("Auto-refresh: 5 s")
-        else:
-            self._refresh_label.setText("Docker not running — waiting…")
+        self._table_area.show_table()
+        self._refresh_label.setText("Auto-refresh: 5 s")
+
+    def _on_fetch_failed(self, msg: str):
+        self._refresh_label.setText(f"Refresh failed: {msg}")
 
     def _populate_table(self):
         flt = self._search.text().lower()
-        rows = []
-        for c in self._containers:
-            name = c.name or ""
-            image = _image_name(c)
-            if flt and flt not in name.lower() and flt not in image.lower():
-                continue
-            rows.append(c)
+        rows = [c for c in self._containers
+                if not flt or flt in c.name.lower() or flt in c.image.lower()]
 
         self._table.setRowCount(len(rows))
         for row, c in enumerate(rows):
-            status = c.status
+            status = c.state
             color  = STATUS_COLORS.get(status, TEXT_DIM)
-
-            name  = c.name or ""
-            image = _image_name(c)
-            ports = _fmt_ports(c.ports)
-            cid   = _short_id(c.id)
 
             # Status dot
             dot = QTableWidgetItem("●")
@@ -368,11 +335,11 @@ class ContainersPanel(QWidget):
             status_item = cell(status)
             status_item.setForeground(QColor(color))
 
-            self._table.setItem(row, COL_ID,     cell(cid))
-            self._table.setItem(row, COL_NAME,   cell(name))
-            self._table.setItem(row, COL_PORTS,  cell(ports))
+            self._table.setItem(row, COL_ID,     cell(c.short_id))
+            self._table.setItem(row, COL_NAME,   cell(c.name))
+            self._table.setItem(row, COL_PORTS,  cell(format_ports(c.ports)))
             self._table.setItem(row, COL_STATUS, status_item)
-            self._table.setItem(row, COL_IMAGE,  cell(_fmt_image(image)))
+            self._table.setItem(row, COL_IMAGE,  cell(short_image(c.image)))
 
             self._table.setRowHeight(row, 34)
 
@@ -388,6 +355,14 @@ class ContainersPanel(QWidget):
         item = self._table.item(rows[0].row(), COL_DOT)
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
+    def _summary(self, cid: str) -> ContainerSummary | None:
+        """The container as of the last refresh."""
+        return next((c for c in self._containers if c.id == cid), None)
+
+    def _display_name(self, cid: str) -> str:
+        c = self._summary(cid)
+        return c.name if c else cid[:12]
+
     def _on_selection_changed(self):
         cid = self._selected_container_id()
         has = cid is not None
@@ -396,9 +371,9 @@ class ContainersPanel(QWidget):
                     self._btn_remove]:
             btn.setEnabled(has)
         if has:
-            c = self._docker.get_container(cid)
+            c = self._summary(cid)
             if c:
-                self._selected_label.setText(f"{c.name}  [{c.status}]")
+                self._selected_label.setText(f"{c.name}  [{c.state}]")
         else:
             self._selected_label.setText("No container selected")
 
@@ -429,8 +404,7 @@ class ContainersPanel(QWidget):
         cid = self._selected_container_id()
         if not cid:
             return
-        c = self._docker.get_container(cid)
-        name = c.name if c else cid[:12]
+        name = self._display_name(cid)
         reply = QMessageBox.question(
             self, "Remove container",
             f"Remove container '{name}'?\n\nThis cannot be undone.",
@@ -452,18 +426,28 @@ class ContainersPanel(QWidget):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        w = ActionWorker(self._docker.raw.containers.prune)
-        w.success.connect(lambda _: self._refresh())
+        def prune() -> str:
+            result = self._docker.prune_containers()
+            return (f"Removed {len(result.deleted)} stopped container(s), "
+                    f"reclaimed {format_size(result.space_reclaimed)}")
+
+        w = ActionWorker(prune)
+        w.success.connect(self._on_pruned)
         w.error.connect(self._show_error)
         self._workers.append(w)
         w.start()
+
+    def _on_pruned(self, msg: str):
+        if self._main_window is not None:
+            self._main_window.show_status(msg)
+        self._refresh()
 
     def _open_logs(self):
         cid = self._selected_container_id()
         if not cid:
             return
         from src.ui.logs_dialog import LogsDialog
-        dlg = LogsDialog(self._docker, cid, self)
+        dlg = LogsDialog(self._legacy_docker, cid, self)
         dlg.show()
 
     def _open_terminal(self):
@@ -481,7 +465,7 @@ class ContainersPanel(QWidget):
         from src.ui.inspect_dialog import InspectDialog
         try:
             data = self._docker.inspect_container(cid)
-        except Exception as e:
+        except DockerError as e:
             self._show_error(str(e))
             return
         dlg = InspectDialog("Container inspect", data, self)
@@ -492,7 +476,7 @@ class ContainersPanel(QWidget):
         if not cid:
             return
         from src.ui.stats_widget import StatsDialog
-        dlg = StatsDialog(self._docker, cid, self)
+        dlg = StatsDialog(self._legacy_docker, cid, self)
         dlg.show()
 
     # ── Context menu ────────────────────────────────────────────────────
@@ -501,7 +485,7 @@ class ContainersPanel(QWidget):
         cid = self._selected_container_id()
         if not cid:
             return
-        c = self._docker.get_container(cid)
+        c = self._summary(cid)
         if not c:
             return
 
@@ -511,11 +495,11 @@ class ContainersPanel(QWidget):
             QMenu::item:selected {{ background: {ACCENT}; }}
         """)
 
-        if c.status == "running":
+        if c.state == "running":
             menu.addAction("Stop",   lambda: self._action("stop"))
             menu.addAction("Restart",lambda: self._action("restart"))
             menu.addAction("Pause",  lambda: self._do_pause(cid))
-        elif c.status == "paused":
+        elif c.state == "paused":
             menu.addAction("Unpause",lambda: self._do_unpause(cid))
         else:
             menu.addAction("Start",  lambda: self._action("start"))
@@ -550,8 +534,7 @@ class ContainersPanel(QWidget):
         w.start()
 
     def _set_memory_limit(self, cid: str):
-        c = self._docker.get_container(cid)
-        name = c.name if c else cid[:12]
+        name = self._display_name(cid)
         value, ok = QInputDialog.getText(
             self,
             "Set Memory Limit",
@@ -561,15 +544,14 @@ class ContainersPanel(QWidget):
         )
         if not ok or not value.strip():
             return
-        limit = value.strip().lower()
-        w = ActionWorker(self._docker.update_container, cid, limit)
+        w = ActionWorker(self._docker.set_memory_limit, cid, value.strip())
         w.success.connect(lambda _: self._refresh())
         w.error.connect(self._show_error)
         self._workers.append(w)
         w.start()
 
     def _rename_container(self, cid: str):
-        c = self._docker.get_container(cid)
+        c = self._summary(cid)
         current = c.name if c else ""
         new_name, ok = QInputDialog.getText(
             self, "Rename Container", "New name:", text=current,
@@ -599,7 +581,7 @@ class ContainersPanel(QWidget):
         try:
             current = self._docker.inspect_container(cid) \
                 .get("HostConfig", {}).get("RestartPolicy", {}).get("Name", "no")
-        except Exception:
+        except DockerError:
             current = "no"
 
         for policy, label in self._RESTART_POLICIES:

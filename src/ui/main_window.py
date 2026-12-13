@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSettings
 from PyQt6.QtGui import QFont, QPixmap, QIcon
 import sys
 
-from src.docker_client import DockerClient
+from src.docker_client import Docker, DockerClient
 from src.workers.action_worker import FetchWorker
 from src.workers.colima_worker import (
     colima_installed, colima_running,
@@ -216,8 +216,11 @@ class Sidebar(QFrame):
 # ── Main Window ─────────────────────────────────────────────────────────────
 
 class MainWindow(QMainWindow):
-    def __init__(self, docker: DockerClient):
+    def __init__(self, docker: Docker, legacy_docker: DockerClient):
         super().__init__()
+        # The old pass-through client, for the status label, the panels not
+        # yet on the Docker module, and the logs and stats dialogs.
+        self._legacy_docker = legacy_docker
         self._docker = docker
         self.setWindowTitle("DockPilot")
         self.resize(900, 600)
@@ -295,10 +298,14 @@ class MainWindow(QMainWindow):
         from src.ui.volumes_panel   import VolumesPanel
         from src.ui.networks_panel  import NetworksPanel
 
-        panels = [ContainersPanel, ComposePanel, ImagesPanel, VolumesPanel, NetworksPanel]
-        cls = panels[index]
-        panel = cls(self._docker, self)
-        return panel
+        factories = [
+            lambda: ContainersPanel(self._docker, self._legacy_docker, self),
+            lambda: ComposePanel(self._legacy_docker, self),
+            lambda: ImagesPanel(self._legacy_docker, self),
+            lambda: VolumesPanel(self._legacy_docker, self),
+            lambda: NetworksPanel(self._legacy_docker, self),
+        ]
+        return factories[index]()
 
     # ------------------------------------------------------------------
     # Docker status polling
@@ -317,10 +324,10 @@ class MainWindow(QMainWindow):
         starting = isinstance(self._colima_worker, ColimaStartWorker)
 
         def fetch():
-            ok = self._docker.ping()
+            ok = self._legacy_docker.ping()
             version = ""
             if ok:
-                v = self._docker.version()
+                v = self._legacy_docker.version()
                 if v:
                     engine = v.get("Components", [{}])[0].get("Version", "")
                     version = f"Docker {engine}" if engine else "Docker"
