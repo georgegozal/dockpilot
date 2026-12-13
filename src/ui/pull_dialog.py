@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt
 
 from src.docker_client import Docker, PullProgress, format_pull_progress, full_reference
+from src.workers.finishing import let_finish
 from src.workers.pull_worker import PullWorker
 
 BG       = "#1e1e1e"
@@ -181,13 +182,12 @@ class PullDialog(QDialog):
     # done() runs on Close, the window's close button and Esc alike;
     # closeEvent alone misses Esc.
     def done(self, result):
-        if self._worker and self._worker.isRunning():
-            # The pull stops at its next step. Until then the panel keeps
-            # the worker alive: a QThread collected while running aborts.
+        if self._worker:
+            # The pull stops at its next step.
             self._worker.progress.disconnect()
             self._worker.pulled.disconnect()
             self._worker.error.disconnect()
             self._worker.cancel()
-            self._worker.setParent(self.parent())
-            self._worker.finished.connect(self._worker.deleteLater)
+            let_finish(self._worker)
+            self._worker = None
         super().done(result)

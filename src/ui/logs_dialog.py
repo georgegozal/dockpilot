@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont, QColor, QTextCursor, QTextCharFormat
 
 from src.docker_client import Docker
+from src.workers.finishing import let_finish
 from src.workers.logs_worker import LogsWorker
 
 BG       = "#1e1e1e"
@@ -203,7 +204,7 @@ class LogsDialog(QDialog):
             self._worker.new_line.disconnect()
             self._worker.error.disconnect()
             self._worker.stop()
-            self._worker.wait(2000)
+            let_finish(self._worker)
         self._worker = None
 
     def _append_log(self, line: str):
