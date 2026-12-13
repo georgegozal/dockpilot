@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont, QPainter, QColor, QPen, QBrush
 
 from src.docker_client import Docker, StatsSnapshot, format_size
+from src.workers.finishing import let_finish
 from src.workers.stats_worker import StatsWorker
 
 BG       = "#1e1e1e"
@@ -176,6 +177,10 @@ class StatsDialog(QDialog):
     # closeEvent alone misses Esc.
     def done(self, result):
         if self._worker:
+            # A reading in progress takes a second or two to come back.
+            self._worker.stats_updated.disconnect()
+            self._worker.error.disconnect()
             self._worker.stop()
-            self._worker.wait(2000)
+            let_finish(self._worker)
+            self._worker = None
         super().done(result)
