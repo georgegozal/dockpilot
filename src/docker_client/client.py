@@ -15,12 +15,15 @@ from src.docker_client.errors import ActionFailed, AmbiguousReference, NotFound
 from src.docker_client.formatters import full_reference
 from src.docker_client.streams import LogStream, close_if_closable
 from src.docker_client.summaries import (
+    ComposeGrouping,
+    ComposeProject,
     ContainerSummary,
     ImageSummary,
     NetworkSummary,
     PortMapping,
     PruneResult,
     PullProgress,
+    Service,
     StatsSnapshot,
     VolumeSummary,
 )
@@ -55,6 +58,30 @@ class Docker:
         raw_containers = self._raw.containers(all=all)
         tags_by_image_id = self._tags_by_image_id()
         return [_container_summary(c, tags_by_image_id) for c in raw_containers]
+
+    def compose_grouping(self) -> ComposeGrouping:
+        """Every container, grouped by its Compose labels into Compose
+        projects and their Services, or left Standalone; each level sorted
+        by name. A Compose container without a Service label is a Service
+        of its own, named after the container.
+
+        Raises RuntimeUnavailable when the daemon can't be reached.
+        """
+        by_project: dict[str, dict[str, list[ContainerSummary]]] = {}
+        standalone: list[ContainerSummary] = []
+        for c in sorted(self.containers(all=True), key=lambda c: c.name):
+            if c.compose_project:
+                services = by_project.setdefault(c.compose_project, {})
+                services.setdefault(c.service or c.name, []).append(c)
+            else:
+                standalone.append(c)
+        return ComposeGrouping(standalone=tuple(standalone), projects=tuple(
+            ComposeProject(name=name, services=tuple(
+                Service(name=service, containers=tuple(containers))
+                for service, containers in sorted(services.items())
+            ))
+            for name, services in sorted(by_project.items())
+        ))
 
     def container(self, ref: str) -> ContainerSummary:
         """The one container ``ref`` names.

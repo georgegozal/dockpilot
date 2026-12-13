@@ -25,12 +25,15 @@ from src.docker_client.formatters import (
 )
 from src.docker_client.streams import LogStream
 from src.docker_client.summaries import (
+    ComposeGrouping,
+    ComposeProject,
     ContainerSummary,
     ImageSummary,
     NetworkSummary,
     PortMapping,
     PruneResult,
     PullProgress,
+    Service,
     StatsSnapshot,
     VolumeSummary,
 )
@@ -38,6 +41,8 @@ from src.docker_client.summaries import (
 __all__ = [
     "ActionFailed",
     "AmbiguousReference",
+    "ComposeGrouping",
+    "ComposeProject",
     "ContainerSummary",
     "Docker",
     "DockerClient",
@@ -50,6 +55,7 @@ __all__ = [
     "PruneResult",
     "PullProgress",
     "RuntimeUnavailable",
+    "Service",
     "StatsSnapshot",
     "VolumeSummary",
     "format_ports",
