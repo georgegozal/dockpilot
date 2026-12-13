@@ -111,12 +111,14 @@ class ComposePanel(QWidget):
                 color: {TEXT};
                 border: none;
                 font-size: 12px;
+                show-decoration-selected: 1;
             }}
             QTreeWidget::item {{
                 padding: 4px 0;
                 border-bottom: 1px solid {BORDER};
             }}
-            QTreeWidget::item:selected {{ background: {ACCENT}44; }}
+            QTreeWidget::item:selected {{ background: {ACCENT}; }}
+            QTreeWidget::branch:selected {{ background: {ACCENT}; }}
             QHeaderView::section {{
                 background: {SURFACE};
                 color: {TEXT_DIM};
