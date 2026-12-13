@@ -9,7 +9,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor
 
 from src.docker_client import (
-    Docker, DockerError, VolumeSummary, RuntimeUnavailable, format_prune,
+    Docker, DockerError, RuntimeUnavailable, VolumeSummary, format_prune,
 )
 from src.ui.table_area import TableArea
 from src.workers.action_worker import ActionWorker, FetchWorker
@@ -113,7 +113,7 @@ class VolumesPanel(QWidget):
                 padding: 4px 8px;
                 border-bottom: 1px solid {BORDER};
             }}
-            QTableWidget::item:selected {{ background: {ACCENT}44; }}
+            QTableWidget::item:selected {{ background: {ACCENT}; }}
             QHeaderView::section {{
                 background: {SURFACE};
                 color: {TEXT_DIM};
@@ -229,7 +229,6 @@ class VolumesPanel(QWidget):
 
         self._table.setRowCount(len(rows))
         for row, v in enumerate(rows):
-
             def cell(text: str) -> QTableWidgetItem:
                 item = QTableWidgetItem(text)
                 item.setForeground(QColor(TEXT))

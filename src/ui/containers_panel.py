@@ -195,7 +195,7 @@ class ContainersPanel(QWidget):
                 border-bottom: 1px solid {BORDER};
             }}
             QTableWidget::item:selected {{
-                background: {ACCENT}44;
+                background: {ACCENT};
             }}
             QHeaderView::section {{
                 background: {SURFACE};
