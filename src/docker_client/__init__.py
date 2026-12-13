@@ -18,10 +18,12 @@ from src.docker_client.errors import (
 )
 from src.docker_client.formatters import (
     format_ports,
+    format_prune,
     format_pull_progress,
     format_size,
     full_reference,
     short_image,
+    split_tag,
 )
 from src.docker_client.streams import LogStream
 from src.docker_client.summaries import (
@@ -59,8 +61,10 @@ __all__ = [
     "StatsSnapshot",
     "VolumeSummary",
     "format_ports",
+    "format_prune",
     "format_pull_progress",
     "format_size",
     "full_reference",
     "short_image",
+    "split_tag",
 ]

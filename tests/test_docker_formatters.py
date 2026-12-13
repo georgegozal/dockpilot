@@ -1,6 +1,8 @@
 """Display formatters shared by the GUI and the CLI."""
 
-from src.docker_client import PortMapping, format_ports, format_size, short_image
+from src.docker_client import (
+    PortMapping, PruneResult, format_ports, format_prune, format_size, short_image, split_tag,
+)
 
 
 def published(host_port, container_port=80, host_ip="0.0.0.0", protocol="tcp"):
@@ -83,3 +85,17 @@ def test_sizes_are_compact_with_one_decimal():
 
 def test_huge_sizes_stop_at_petabytes():
     assert format_size(2 * 1024 ** 5) == "2.0PB"
+
+
+def test_split_tag_separates_repository_and_tag():
+    assert split_tag("nginx:1.27-alpine") == ("nginx", "1.27-alpine")
+
+
+def test_split_tag_keeps_a_registry_port_in_the_repository():
+    assert split_tag("localhost:5000/app:1.0") == ("localhost:5000/app", "1.0")
+    assert split_tag("localhost:5000/app") == ("localhost:5000/app", "")
+
+
+def test_format_prune_counts_what_was_removed_and_the_space_reclaimed():
+    result = PruneResult(deleted=("a", "b"), space_reclaimed=12_900_000)
+    assert format_prune("images", result) == "Pruned 2 images (12.3MB reclaimed)."

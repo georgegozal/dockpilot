@@ -8,7 +8,10 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor
 
-from src.docker_client import DockerClient
+from src.docker_client import (
+    Docker, DockerError, VolumeSummary, RuntimeUnavailable, format_prune,
+)
+from src.ui.table_area import TableArea
 from src.workers.action_worker import ActionWorker, FetchWorker
 
 BG       = "#1e1e1e"
@@ -28,9 +31,11 @@ COL_CREATED = 3
 
 
 class VolumesPanel(QWidget):
-    def __init__(self, docker: DockerClient, main_window=None):
+    def __init__(self, docker: Docker, main_window=None):
         super().__init__()
         self._docker = docker
+        self._main_window = main_window
+        self._volumes: list[VolumeSummary] = []
         self._workers: list[ActionWorker] = []
         self._build_ui()
         self._start_auto_refresh()
@@ -133,7 +138,8 @@ class VolumesPanel(QWidget):
         self._table.setColumnWidth(COL_CREATED,110)
 
         self._table.itemSelectionChanged.connect(self._on_selection)
-        layout.addWidget(self._table, 1)
+        self._table_area = TableArea(self._table)
+        layout.addWidget(self._table_area, 1)
 
         # Action bar
         action_bar = QFrame()
@@ -191,25 +197,38 @@ class VolumesPanel(QWidget):
     def _refresh(self):
         if getattr(self, "_fetch_worker", None) and self._fetch_worker.isRunning():
             return
-        self._fetch_worker = FetchWorker(self._docker.volumes, self)
+
+        def fetch():
+            # None means the Runtime is down: a message, not an empty table.
+            try:
+                return self._docker.volumes()
+            except RuntimeUnavailable:
+                return None
+
+        self._fetch_worker = FetchWorker(fetch, self)
         self._fetch_worker.result.connect(self._on_fetched)
+        self._fetch_worker.error.connect(self._on_fetch_failed)
         self._fetch_worker.start()
 
-    def _on_fetched(self, volumes):
-        self._volumes = volumes
+    def _on_fetched(self, volumes: list[VolumeSummary] | None):
+        self._volumes = volumes or []
         self._populate_table()
+        if volumes is None:
+            self._table_area.show_runtime_not_running()
+        else:
+            self._table_area.show_table()
+
+    def _on_fetch_failed(self, msg: str):
+        self._volumes = []
+        self._populate_table()
+        self._table_area.show_message(f"Couldn't list volumes: {msg}")
 
     def _populate_table(self):
         flt = self._search.text().lower()
-        volumes = getattr(self, "_volumes", [])
-        rows = [v for v in volumes if not flt or flt in v.name.lower()]
+        rows = [v for v in self._volumes if not flt or flt in v.name.lower()]
 
         self._table.setRowCount(len(rows))
         for row, v in enumerate(rows):
-            attrs    = v.attrs or {}
-            driver   = attrs.get("Driver", "local")
-            mountpoint = attrs.get("Mountpoint", "")
-            created  = str(attrs.get("CreatedAt", ""))[:10]
 
             def cell(text: str) -> QTableWidgetItem:
                 item = QTableWidgetItem(text)
@@ -218,9 +237,9 @@ class VolumesPanel(QWidget):
                 return item
 
             self._table.setItem(row, COL_NAME,    cell(v.name))
-            self._table.setItem(row, COL_DRIVER,  cell(driver))
-            self._table.setItem(row, COL_MOUNT,   cell(mountpoint))
-            self._table.setItem(row, COL_CREATED, cell(created))
+            self._table.setItem(row, COL_DRIVER,  cell(v.driver))
+            self._table.setItem(row, COL_MOUNT,   cell(v.mountpoint))
+            self._table.setItem(row, COL_CREATED, cell(v.created[:10]))
             self._table.setRowHeight(row, 34)
 
     def _selected_volume_name(self) -> str | None:
@@ -272,11 +291,16 @@ class VolumesPanel(QWidget):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        w = ActionWorker(self._docker.prune_volumes)
-        w.success.connect(lambda _: self._refresh())
+        w = ActionWorker(lambda: format_prune("volumes", self._docker.prune_volumes()))
+        w.success.connect(self._on_pruned)
         w.error.connect(self._show_error)
         self._workers.append(w)
         w.start()
+
+    def _on_pruned(self, msg: str):
+        if self._main_window is not None:
+            self._main_window.show_status(msg)
+        self._refresh()
 
     def _open_inspect(self):
         name = self._selected_volume_name()
@@ -285,7 +309,7 @@ class VolumesPanel(QWidget):
         from src.ui.inspect_dialog import InspectDialog
         try:
             data = self._docker.inspect_volume(name)
-        except Exception as e:
+        except DockerError as e:
             self._show_error(str(e))
             return
         dlg = InspectDialog(f"Volume: {name}", data, self)

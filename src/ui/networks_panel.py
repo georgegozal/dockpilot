@@ -8,7 +8,10 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor
 
-from src.docker_client import DockerClient
+from src.docker_client import (
+    Docker, DockerError, NetworkSummary, RuntimeUnavailable, format_prune,
+)
+from src.ui.table_area import TableArea
 from src.workers.action_worker import ActionWorker, FetchWorker
 
 BG       = "#1e1e1e"
@@ -33,9 +36,11 @@ BUILT_IN = {"bridge", "host", "none"}
 
 
 class NetworksPanel(QWidget):
-    def __init__(self, docker: DockerClient, main_window=None):
+    def __init__(self, docker: Docker, main_window=None):
         super().__init__()
         self._docker = docker
+        self._main_window = main_window
+        self._networks: list[NetworkSummary] = []
         self._workers: list[ActionWorker] = []
         self._build_ui()
         self._start_auto_refresh()
@@ -144,7 +149,8 @@ class NetworksPanel(QWidget):
         self._table.setColumnWidth(COL_CONTAINERS,  90)
 
         self._table.itemSelectionChanged.connect(self._on_selection)
-        layout.addWidget(self._table, 1)
+        self._table_area = TableArea(self._table)
+        layout.addWidget(self._table_area, 1)
 
         # Action bar
         action_bar = QFrame()
@@ -201,31 +207,38 @@ class NetworksPanel(QWidget):
     def _refresh(self):
         if getattr(self, "_fetch_worker", None) and self._fetch_worker.isRunning():
             return
-        self._fetch_worker = FetchWorker(self._docker.networks, self)
+
+        def fetch():
+            # None means the Runtime is down: a message, not an empty table.
+            try:
+                return self._docker.networks()
+            except RuntimeUnavailable:
+                return None
+
+        self._fetch_worker = FetchWorker(fetch, self)
         self._fetch_worker.result.connect(self._on_fetched)
+        self._fetch_worker.error.connect(self._on_fetch_failed)
         self._fetch_worker.start()
 
-    def _on_fetched(self, networks):
-        self._networks = networks
+    def _on_fetched(self, networks: list[NetworkSummary] | None):
+        self._networks = networks or []
         self._populate_table()
+        if networks is None:
+            self._table_area.show_runtime_not_running()
+        else:
+            self._table_area.show_table()
+
+    def _on_fetch_failed(self, msg: str):
+        self._networks = []
+        self._populate_table()
+        self._table_area.show_message(f"Couldn't list networks: {msg}")
 
     def _populate_table(self):
         flt = self._search.text().lower()
-        networks = getattr(self, "_networks", [])
-        rows = [n for n in networks if not flt or flt in n.name.lower()]
+        rows = [n for n in self._networks if not flt or flt in n.name.lower()]
 
         self._table.setRowCount(len(rows))
         for row, n in enumerate(rows):
-            attrs  = n.attrs or {}
-            driver = attrs.get("Driver", "")
-            scope  = attrs.get("Scope", "")
-            ipam   = attrs.get("IPAM", {})
-            configs = ipam.get("Config", [{}])
-            subnet  = configs[0].get("Subnet", "") if configs else ""
-            gateway = configs[0].get("Gateway", "") if configs else ""
-            containers = len(attrs.get("Containers", {}))
-            short_id = n.id[:12] if n.id else ""
-
             is_builtin = n.name in BUILT_IN
             fg = TEXT_DIM if is_builtin else TEXT
 
@@ -236,12 +249,12 @@ class NetworksPanel(QWidget):
                 return item
 
             self._table.setItem(row, COL_NAME,       cell(n.name))
-            self._table.setItem(row, COL_DRIVER,     cell(driver))
-            self._table.setItem(row, COL_SCOPE,      cell(scope))
-            self._table.setItem(row, COL_SUBNET,     cell(subnet))
-            self._table.setItem(row, COL_GATEWAY,    cell(gateway))
-            self._table.setItem(row, COL_CONTAINERS, cell(str(containers)))
-            self._table.setItem(row, COL_ID,         cell(short_id))
+            self._table.setItem(row, COL_DRIVER,     cell(n.driver))
+            self._table.setItem(row, COL_SCOPE,      cell(n.scope))
+            self._table.setItem(row, COL_SUBNET,     cell(n.subnet))
+            self._table.setItem(row, COL_GATEWAY,    cell(n.gateway))
+            self._table.setItem(row, COL_CONTAINERS, cell(str(n.containers)))
+            self._table.setItem(row, COL_ID,         cell(n.short_id))
             self._table.setRowHeight(row, 34)
 
     def _selected_network_id(self) -> str | None:
@@ -256,14 +269,17 @@ class NetworksPanel(QWidget):
         has = nid is not None
         self._btn_inspect.setEnabled(has)
         # Disallow removing built-in networks
-        if has:
-            row = self._table.selectionModel().selectedRows()[0].row()
-            name = self._table.item(row, COL_NAME).text()
-            self._btn_remove.setEnabled(name not in BUILT_IN)
-            self._info_label.setText(name)
+        n = self._cached_network(nid) if has else None
+        if n:
+            self._btn_remove.setEnabled(n.name not in BUILT_IN)
+            self._info_label.setText(n.name)
         else:
             self._btn_remove.setEnabled(False)
             self._info_label.setText("")
+
+    def _cached_network(self, nid: str) -> NetworkSummary | None:
+        """The network as of the last refresh."""
+        return next((n for n in self._networks if n.id == nid), None)
 
     def _create_network(self):
         name, ok = QInputDialog.getText(self, "Create network", "Network name:")
@@ -279,8 +295,8 @@ class NetworksPanel(QWidget):
         nid = self._selected_network_id()
         if not nid:
             return
-        rows = self._table.selectionModel().selectedRows()
-        name = self._table.item(rows[0].row(), COL_NAME).text() if rows else nid[:12]
+        n = self._cached_network(nid)
+        name = n.name if n else nid[:12]
         reply = QMessageBox.question(
             self, "Remove network",
             f"Remove network '{name}'?",
@@ -302,11 +318,16 @@ class NetworksPanel(QWidget):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        w = ActionWorker(self._docker.prune_networks)
-        w.success.connect(lambda _: self._refresh())
+        w = ActionWorker(lambda: format_prune("networks", self._docker.prune_networks()))
+        w.success.connect(self._on_pruned)
         w.error.connect(self._show_error)
         self._workers.append(w)
         w.start()
+
+    def _on_pruned(self, msg: str):
+        if self._main_window is not None:
+            self._main_window.show_status(msg)
+        self._refresh()
 
     def _open_inspect(self):
         nid = self._selected_network_id()
@@ -315,7 +336,7 @@ class NetworksPanel(QWidget):
         from src.ui.inspect_dialog import InspectDialog
         try:
             data = self._docker.inspect_network(nid)
-        except Exception as e:
+        except DockerError as e:
             self._show_error(str(e))
             return
         dlg = InspectDialog(f"Network inspect", data, self)

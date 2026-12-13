@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from src.docker_client.summaries import PortMapping, PullProgress
+from src.docker_client.summaries import PortMapping, PruneResult, PullProgress
 
 MAX_PORTS_SHOWN = 3
 
@@ -34,6 +34,15 @@ def short_image(tag: str) -> str:
     return tag.rsplit("/", 1)[-1]
 
 
+def split_tag(tag: str) -> tuple[str, str]:
+    """A tag's repository and tag: ``nginx:1.27`` → ``("nginx", "1.27")``.
+    A colon before the last ``/`` is a registry port; no tag gives ``""``."""
+    repository, colon, name = tag.rpartition(":")
+    if not colon or "/" in name:
+        return tag, ""
+    return repository, name
+
+
 def format_size(size_bytes: float) -> str:
     """Compact size, e.g. ``512B``, ``2.0KB``, ``12.3MB``: both front ends."""
     n = float(size_bytes)
@@ -42,6 +51,13 @@ def format_size(size_bytes: float) -> str:
             return f"{int(n)}B" if unit == "B" else f"{n:.1f}{unit}"
         n /= 1024
     return f"{n:.1f}PB"
+
+
+def format_prune(kind: str, result: PruneResult) -> str:
+    """What a prune of ``kind`` (``images``, ``volumes``…) removed, e.g.
+    ``Pruned 2 images (12.3MB reclaimed).``: both front ends."""
+    return (f"Pruned {len(result.deleted)} {kind} "
+            f"({format_size(result.space_reclaimed)} reclaimed).")
 
 
 def full_reference(reference: str) -> str:
