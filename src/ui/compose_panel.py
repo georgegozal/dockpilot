@@ -297,13 +297,8 @@ class ComposePanel(QWidget):
         item = self._tree.currentItem()
         return (item.data(0, Qt.ItemDataRole.UserRole) or {}) if item else {}
 
-    def _project(self, name: str):
-        return next((p for p in self._grouping.projects if p.name == name), None)
-
     def _cached_container(self, cid: str) -> ContainerSummary | None:
-        every = [c for p in self._grouping.projects for c in p.containers]
-        every += self._grouping.standalone
-        return next((c for c in every if c.id == cid), None)
+        return next((c for c in self._grouping.containers if c.id == cid), None)
 
     def _on_selection(self):
         data = self._selected()
@@ -312,9 +307,10 @@ class ComposePanel(QWidget):
                   self._btn_restart_all, self._btn_logs, self._btn_terminal]:
             b.setEnabled(bool(kind))
         if kind == "project":
-            project = self._project(data.get("name", ""))
+            name = data.get("name", "")
+            project = self._grouping.project(name)
             services = len(project.services) if project else 0
-            self._info_label.setText(f"Project '{data.get('name', '')}': {services} service(s)")
+            self._info_label.setText(f"Project '{name}': {services} service(s)")
         elif kind == "container":
             c = self._cached_container(data.get("id", ""))
             self._info_label.setText(f"{c.name}  [{c.state}]" if c else "")
@@ -330,7 +326,7 @@ class ComposePanel(QWidget):
         data = self._selected()
         kind = data.get("type")
         if kind == "project":
-            project = self._project(data.get("name", ""))
+            project = self._grouping.project(data.get("name", ""))
             return [c.id for c in project.containers] if project else []
         if kind == "container":
             return [data.get("id", "")]

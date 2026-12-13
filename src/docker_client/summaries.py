@@ -65,6 +65,15 @@ class ComposeGrouping:
     standalone: tuple[ContainerSummary, ...]
     """Standalone containers: those in no Compose project."""
 
+    @property
+    def containers(self) -> tuple[ContainerSummary, ...]:
+        """Every container, in a Compose project or Standalone."""
+        return tuple(c for p in self.projects for c in p.containers) + self.standalone
+
+    def project(self, name: str) -> ComposeProject | None:
+        """The Compose project called ``name``, or ``None``."""
+        return next((p for p in self.projects if p.name == name), None)
+
 
 @dataclass(frozen=True)
 class PruneResult:
