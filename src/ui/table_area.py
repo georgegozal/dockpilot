@@ -5,7 +5,7 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QStackedWidget, QWidget
 
-from src.runtime import not_running_message
+from src.ui.runtime_message import not_running_message
 
 BG       = "#1e1e1e"
 TEXT_DIM = "#888888"

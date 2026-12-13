@@ -38,14 +38,6 @@ def start_hint() -> str:
     return "Start Docker, e.g.: sudo systemctl start docker"
 
 
-def not_running_message() -> str:
-    """What a GUI panel shows in its table area while the Runtime is down."""
-    if sys.platform == "darwin":
-        return "Runtime not running. Start it from Preferences or run `colima start`"
-    return ("Runtime not running. Start the Docker service, "
-            "e.g. `sudo systemctl start docker`")
-
-
 def colima_bin() -> str | None:
     """Return full path to colima binary, or None if not installed."""
     p = shutil.which("colima")

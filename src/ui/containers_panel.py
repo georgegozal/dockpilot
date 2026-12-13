@@ -295,19 +295,20 @@ class ContainersPanel(QWidget):
         self._fetch_worker.start()
 
     def _on_fetched(self, containers: list[ContainerSummary] | None):
+        self._containers = containers or []
+        self._populate_table()
         if containers is None:
-            self._containers = []
-            self._populate_table()
             self._table_area.show_runtime_not_running()
             self._refresh_label.setText("Runtime not running — waiting…")
-            return
-        self._containers = containers
-        self._populate_table()
-        self._table_area.show_table()
-        self._refresh_label.setText("Auto-refresh: 5 s")
+        else:
+            self._table_area.show_table()
+            self._refresh_label.setText("Auto-refresh: 5 s")
 
     def _on_fetch_failed(self, msg: str):
-        self._refresh_label.setText(f"Refresh failed: {msg}")
+        self._containers = []
+        self._populate_table()
+        self._table_area.show_message(f"Couldn't list containers: {msg}")
+        self._refresh_label.setText("Refresh failed — retrying…")
 
     def _populate_table(self):
         flt = self._search.text().lower()
@@ -355,12 +356,12 @@ class ContainersPanel(QWidget):
         item = self._table.item(rows[0].row(), COL_DOT)
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
-    def _summary(self, cid: str) -> ContainerSummary | None:
+    def _cached_container(self, cid: str) -> ContainerSummary | None:
         """The container as of the last refresh."""
         return next((c for c in self._containers if c.id == cid), None)
 
     def _display_name(self, cid: str) -> str:
-        c = self._summary(cid)
+        c = self._cached_container(cid)
         return c.name if c else cid[:12]
 
     def _on_selection_changed(self):
@@ -371,7 +372,7 @@ class ContainersPanel(QWidget):
                     self._btn_remove]:
             btn.setEnabled(has)
         if has:
-            c = self._summary(cid)
+            c = self._cached_container(cid)
             if c:
                 self._selected_label.setText(f"{c.name}  [{c.state}]")
         else:
@@ -485,7 +486,7 @@ class ContainersPanel(QWidget):
         cid = self._selected_container_id()
         if not cid:
             return
-        c = self._summary(cid)
+        c = self._cached_container(cid)
         if not c:
             return
 
@@ -551,7 +552,7 @@ class ContainersPanel(QWidget):
         w.start()
 
     def _rename_container(self, cid: str):
-        c = self._summary(cid)
+        c = self._cached_container(cid)
         current = c.name if c else ""
         new_name, ok = QInputDialog.getText(
             self, "Rename Container", "New name:", text=current,
