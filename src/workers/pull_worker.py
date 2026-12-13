@@ -1,40 +1,41 @@
+from __future__ import annotations
+
+import threading
+
 from PyQt6.QtCore import QThread, pyqtSignal
-import json
+
+from src.docker_client import Docker
 
 
 class PullWorker(QThread):
-    """Pulls a Docker image and streams progress."""
+    """Pulls an image, emitting each PullProgress step as Docker reports it,
+    until the pull ends or is cancelled."""
 
-    progress = pyqtSignal(str)   # status line
-    finished = pyqtSignal()
+    progress = pyqtSignal(object)   # PullProgress
+    pulled = pyqtSignal()
     error = pyqtSignal(str)
 
-    def __init__(self, docker_client, image: str, tag: str = "latest"):
+    def __init__(self, docker: Docker, reference: str):
         super().__init__()
-        self._docker = docker_client
-        self._image = image
-        self._tag = tag
+        self._docker = docker
+        self._reference = reference
+        self._cancelled = threading.Event()
 
     def run(self):
         try:
-            if not self._docker.raw:
-                self._docker.connect()
-            if not self._docker.raw:
-                self.error.emit("Not connected to Docker daemon")
-                return
-            for line in self._docker.raw.api.pull(
-                self._image, tag=self._tag, stream=True, decode=True
-            ):
-                status = line.get("status", "")
-                detail = line.get("progressDetail", {})
-                prog = ""
-                if detail.get("total"):
-                    current = detail.get("current", 0)
-                    total = detail.get("total", 1)
-                    prog = f"  {current / (1024*1024):.1f}/{total / (1024*1024):.1f} MB"
-                layer = line.get("id", "")
-                msg = f"[{layer}] {status}{prog}" if layer else status
-                self.progress.emit(msg)
-            self.finished.emit()
+            steps = self._docker.pull(self._reference)
+            try:
+                for step in steps:
+                    if self._cancelled.is_set():
+                        return
+                    self.progress.emit(step)
+            finally:
+                steps.close()  # drops the connection when cancelled
+            self.pulled.emit()
         except Exception as e:
-            self.error.emit(str(e))
+            if not self._cancelled.is_set():
+                self.error.emit(str(e))
+
+    def cancel(self):
+        """Stop at the pull's next step, from any thread."""
+        self._cancelled.set()

@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor, QFont
 
 from src.docker_client import (
-    ComposeGrouping, ContainerSummary, Docker, DockerClient, RuntimeUnavailable,
+    ComposeGrouping, ContainerSummary, Docker, RuntimeUnavailable,
     format_ports, short_image,
 )
 from src.ui.table_area import TableArea
@@ -37,12 +37,9 @@ EMPTY_GROUPING = ComposeGrouping(projects=(), standalone=())
 
 
 class ComposePanel(QWidget):
-    def __init__(self, docker: Docker, legacy_docker: DockerClient, main_window=None):
-        """``legacy_docker`` only feeds the logs dialog, until it moves onto
-        the Docker module too."""
+    def __init__(self, docker: Docker, main_window=None):
         super().__init__()
         self._docker = docker
-        self._legacy_docker = legacy_docker
         self._main_window = main_window
         self._grouping = EMPTY_GROUPING
         self._workers: list[ActionWorker] = []
@@ -364,7 +361,8 @@ class ComposePanel(QWidget):
         if not cid:
             return
         from src.ui.logs_dialog import LogsDialog
-        dlg = LogsDialog(self._legacy_docker, cid, self)
+        c = self._cached_container(cid)
+        dlg = LogsDialog(self._docker, cid, c.name if c else cid[:12], self)
         dlg.show()
 
     def _open_terminal(self):
