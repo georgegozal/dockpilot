@@ -34,7 +34,7 @@ def setup_tray(app, window) -> QSystemTrayIcon | None:
     menu = QMenu()
 
     show_action = QAction("Show DockPilot", menu)
-    show_action.triggered.connect(lambda: _show_window(window))
+    show_action.triggered.connect(lambda: window.bring_to_front())
     menu.addAction(show_action)
 
     menu.addSeparator()
@@ -62,18 +62,12 @@ def setup_tray(app, window) -> QSystemTrayIcon | None:
 
     tray.setContextMenu(menu)
     tray.activated.connect(
-        lambda reason: _show_window(window)
+        lambda reason: window.bring_to_front()
         if reason == QSystemTrayIcon.ActivationReason.Trigger
         else None
     )
     tray.show()
     return tray
-
-
-def _show_window(window):
-    window.show()
-    window.raise_()
-    window.activateWindow()
 
 
 def _open_preferences(window):

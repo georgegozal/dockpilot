@@ -380,6 +380,12 @@ class MainWindow(QMainWindow):
         self._colima_stop_done = True
         self.close()
 
+    def bring_to_front(self):
+        """Show the window, even if hidden in the tray or minimised."""
+        self.showNormal() if self.isMinimized() else self.show()
+        self.raise_()
+        self.activateWindow()
+
     def closeEvent(self, event):
         tray = getattr(QApplication.instance(), "tray", None)
         if tray is not None and not self._quit_requested:
