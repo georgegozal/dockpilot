@@ -2,7 +2,7 @@ from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPalette, QColor
 
-from src.docker_client import Docker, DockerClient
+from src.docker_client import Docker
 from src.runtime import colima_installed, socket_address
 from src.ui.main_window import MainWindow
 from src.ui.tray_icon import setup_tray
@@ -78,10 +78,9 @@ class DockPilotApp(QApplication):
 
         apply_dark_palette(self)
 
-        self.docker = DockerClient()
         # On macOS the window starts Colima when it's installed, so talk to
         # Colima's socket even if it doesn't exist yet.
         docker = Docker(socket_address(colima_expected=colima_installed()))
-        self.window = MainWindow(docker, self.docker)
+        self.window = MainWindow(docker)
         self.tray = setup_tray(self, self.window)
         self.window.show()
