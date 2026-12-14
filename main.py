@@ -136,6 +136,8 @@ def main():
 
     from src.app import DockPilotApp
     app = DockPilotApp(sys.argv)
+    if app.already_running:
+        sys.exit(0)
     sys.exit(app.exec())
 
 
