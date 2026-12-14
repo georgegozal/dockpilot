@@ -520,7 +520,6 @@ class ContainerTerminalWidget(QWidget):
 class ContainerTerminalDialog(QDialog):
     def __init__(self, container_id: str, parent=None):
         super().__init__(parent)
-        from src.docker_client import DockerClient
         self.setWindowTitle(f"Terminal — {container_id[:12]}")
         self.resize(900, 600)
         self.setStyleSheet(f"background: {BG};")

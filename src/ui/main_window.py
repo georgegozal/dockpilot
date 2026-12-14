@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSettings
 from PyQt6.QtGui import QFont, QPixmap, QIcon
 import sys
 
-from src.docker_client import Docker, DockerClient
+from src.docker_client import Docker
 from src.workers.action_worker import FetchWorker
 from src.workers.colima_worker import (
     colima_installed, colima_running,
@@ -216,10 +216,8 @@ class Sidebar(QFrame):
 # ── Main Window ─────────────────────────────────────────────────────────────
 
 class MainWindow(QMainWindow):
-    def __init__(self, docker: Docker, legacy_docker: DockerClient):
+    def __init__(self, docker: Docker):
         super().__init__()
-        # The old pass-through client, only for the status label now.
-        self._legacy_docker = legacy_docker
         self._docker = docker
         self.setWindowTitle("DockPilot")
         self.resize(900, 600)
@@ -323,14 +321,11 @@ class MainWindow(QMainWindow):
         starting = isinstance(self._colima_worker, ColimaStartWorker)
 
         def fetch():
-            ok = self._legacy_docker.ping()
-            version = ""
-            if ok:
-                v = self._legacy_docker.version()
-                if v:
-                    engine = v.get("Components", [{}])[0].get("Version", "")
-                    version = f"Docker {engine}" if engine else "Docker"
-            return ok, version
+            try:
+                engine = self._docker.engine_version()
+            except Exception:  # any failure reads as "Not connected"
+                return False, ""
+            return True, f"Docker {engine}" if engine else "Docker"
 
         self._status_worker = FetchWorker(fetch, self)
         self._status_worker.result.connect(

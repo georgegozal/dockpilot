@@ -280,10 +280,10 @@ def _find_suspects(node):
 def _connect(base_url):
     import docker
 
+    from src.runtime import socket_address
+
     if base_url is None:
-        colima = os.path.expanduser("~/.colima/default/docker.sock")
-        if os.path.exists(colima) and "DOCKER_HOST" not in os.environ:
-            base_url = f"unix://{colima}"
+        base_url = socket_address()
     if base_url:
         return docker.APIClient(base_url=base_url)
     return docker.from_env().api
@@ -292,7 +292,7 @@ def _connect(base_url):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", help="Docker socket, e.g. unix:///var/run/docker.sock "
-                        "(default: Colima's socket if present, else the Docker environment)")
+                        "(default: Colima's socket on macOS if present, else the Docker environment)")
     parser.add_argument("--out", default=DEFAULT_OUT, help=f"output folder (default: {DEFAULT_OUT})")
     parser.add_argument("--sample-image", default="nginx:1.27-alpine",
                         help="image for the temporary running container with a published port")

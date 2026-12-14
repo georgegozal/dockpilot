@@ -1,13 +1,10 @@
 """The Docker module.
 
 ``Docker`` is the deepened interface: it returns structured summaries and
-raises only ``RuntimeUnavailable``, ``NotFound`` and ``ActionFailed``.
-
-``DockerClient`` is the old pass-through wrapper, kept importable while the
-remaining callers migrate.
+raises only ``RuntimeUnavailable``, ``NotFound`` and ``ActionFailed``. It is
+the only way DockPilot reaches the daemon.
 """
 
-from src.docker_client._legacy import DockerClient
 from src.docker_client.client import Docker
 from src.docker_client.errors import (
     ActionFailed,
@@ -47,7 +44,6 @@ __all__ = [
     "ComposeProject",
     "ContainerSummary",
     "Docker",
-    "DockerClient",
     "DockerError",
     "ImageSummary",
     "LogStream",
